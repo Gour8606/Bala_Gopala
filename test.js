@@ -479,6 +479,19 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   assert(!/\((?:IB |NEP|Montessori|Reggio|Charlotte|Froebel|Waldorf)[^)]*\)[^'\n]*'/.test(gamesCode.split('\n').filter((l) => !/^\s*\/\//.test(l) && !/^\s*<!--/.test(l)).join('\n')), 'Child-facing game titles carry no curriculum jargon');
   assert(!/<span class="snd-label">[A-Za-z]/.test(gamesCode), 'Gau-Seva soundboard labels follow the chosen language');
 
+  // Bala Yoga: four different poses per round from a larger library
+  const yoga = new G.BalaYogaGame({});
+  let yogaOk = yoga.allPoses.length >= 8 && yoga.allPoses.every((p) => p.id && p.icon && p.name.hi && p.name.en && p.cue.hi && p.cue.en) && new Set(yoga.allPoses.map((p) => p.id)).size === yoga.allPoses.length;
+  const yogaRounds = {};
+  for (let n = 0; n < 60; n++) {
+    const round = yoga.buildRound();
+    if (round.length !== yoga.posesPerRound || new Set(round.map((p) => p.id)).size !== round.length) yogaOk = false;
+    yogaRounds[round.map((p) => p.id).join()] = true;
+  }
+  assert(yogaOk && Object.keys(yogaRounds).length > 20, `Bala Yoga: each round is ${yoga.posesPerRound} different poses from a library of ${yoga.allPoses.length}`);
+  assert(sanskara.scenarios.length >= 10 && sanskara.roundLength === 6, `Sanskara: rounds of 6 drawn from ${sanskara.scenarios.length} scenarios`);
+  assert(habitat.creatures.length >= 15 && new Set(habitat.creatures.map((c) => c.icon)).size === habitat.creatures.length, `Habitat: ${habitat.creatures.length} different creatures`);
+
   // Timers and hints
   const timers = new G.GameTimers();
   let fired = 0;
@@ -613,7 +626,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.5'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.6'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

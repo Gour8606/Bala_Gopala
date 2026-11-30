@@ -6537,3 +6537,32 @@ button:focus-visible {
   .dinacharya-tray .dinacharya-icon { font-size: 2.1rem; }
   .pattern-header h2, .dinacharya-header h2, .habitat-header h2 { font-size: 1.08rem; padding: 8px 14px; }
 }
+
+/* ==========================================================================
+   Release 5.6: easier touch targets and phone fit
+   ========================================================================== */
+/* Every tappable control is at least 48px tall, a comfortable target for small fingers */
+.gau-tool-btn, .switch-inst-btn, .magic-melody-btn, .aarti-sing-btn, .aarti-sprinkle-btn,
+.loose-flower-card, .navarasa-card-btn, .bhuta-pill-btn, .yoga-pill-btn, .ritu-btn,
+.kolam-stamp-btn, .bubble-cat-btn {
+  min-height: 48px;
+}
+.bubble-cat-btn { min-width: 48px; }
+
+@media (max-width: 640px) {
+  /* Bansuri keys use the full width of the board */
+  .xylophone-board { gap: 4px; padding: 8px 6px; }
+  .xylo-bar { max-width: 56px; padding: 8px 1px; }
+
+  /* Mandir Builder: all five pieces stay on screen under the temple */
+  .mandir-header h2 { font-size: 1.02rem; padding: 8px 14px; }
+  .mandir-stage { min-height: 170px; padding: 12px 24px; }
+  .mandir-tray { gap: 6px; }
+  .mandir-piece-btn { padding: 6px 8px; }
+  .mandir-piece-icon { font-size: 1.5rem; }
+  .mandir-piece-label { font-size: 0.72rem; }
+  .game-yoga, .game-ritu, .game-kolam, .game-sanskara { gap: 12px; padding: 12px 12px 24px; }
+  /* Ritu-Chakra: the six seasons sit in two columns, so none falls below the screen */
+  .ritu-wheel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .ritu-btn { padding: 6px 8px; font-size: 0.82rem; justify-content: center; }
+}

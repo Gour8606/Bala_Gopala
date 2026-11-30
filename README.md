@@ -85,7 +85,7 @@ The first seven are described in detail; the full library follows.
 | 15 | 📿 **Pattern Mala** | Completes bead-and-flower sequences |
 | 16 | 🌞 **Dinacharya** | Orders the daily routine from morning to bedtime |
 | 17 | 🏞️ **Habitats** | Matches each Vrindavan friend to where it lives |
-| 18 | 🤸 **Bala Yoga** | Follows tree, peacock, cow and lotus poses |
+| 18 | 🤸 **Bala Yoga** | Holds four poses per round, drawn from eight (tree, peacock, lion, butterfly…) |
 | 19 | 🌦️ **Ritu-Chakra** | Hears the six Vedic seasons |
 | 20 | 💠 **Divya Kolam** | Draws four-way mirrored kolam patterns |
 | 21 | 💖 **Divya Sanskara** | Chooses the kind action in everyday situations |

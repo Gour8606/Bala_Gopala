@@ -6138,7 +6138,12 @@ class HabitatGame {
       { icon: '🐟', name: { hi: 'नन्ही मछली', en: 'Little Fish' }, habitat: 'water', sound: 'water', fact: { hi: 'मछली यमुना जी के जल में तैरती है!', en: 'The little fish swims in the Yamuna water!' } },
       { icon: '🐢', name: { hi: 'कछुआ', en: 'Turtle' }, habitat: 'water', sound: 'water', fact: { hi: 'कछुआ धीरे-धीरे जल में तैरता है!', en: 'The turtle paddles slowly through the water!' } },
       { icon: '🦜', name: { hi: 'हरा तोता', en: 'Green Parrot' }, habitat: 'forest', sound: 'parrot', fact: { hi: 'तोता वन के पेड़ों पर बैठकर गाता है!', en: 'The parrot sings from the forest trees!' } },
-      { icon: '🐎', name: { hi: 'घोड़ा', en: 'Horse' }, habitat: 'meadow', sound: 'horse', fact: { hi: 'घोड़ा खुले मैदान में दौड़ता है!', en: 'The horse gallops across the open meadow!' } }
+      { icon: '🐎', name: { hi: 'घोड़ा', en: 'Horse' }, habitat: 'meadow', sound: 'horse', fact: { hi: 'घोड़ा खुले मैदान में दौड़ता है!', en: 'The horse gallops across the open meadow!' } },
+      { icon: '🦌', name: { hi: 'हिरण', en: 'Deer' }, habitat: 'forest', sound: 'deer', fact: { hi: 'हिरण वन के पेड़ों के बीच छिपकर रहता है!', en: 'The deer lives hidden among the forest trees!' } },
+      { icon: '🐘', name: { hi: 'हाथी', en: 'Elephant' }, habitat: 'forest', sound: 'elephant', fact: { hi: 'हाथी घने वन में पेड़ों के पत्ते खाता है!', en: 'The elephant eats leaves in the thick forest!' } },
+      { icon: '🐦', name: { hi: 'कोयल', en: 'Koel Bird' }, habitat: 'forest', sound: 'koel', fact: { hi: 'कोयल वन के पेड़ पर बैठकर कू-हू गाती है!', en: 'The koel sings koo-hoo from a forest tree!' } },
+      { icon: '🐄', name: { hi: 'नन्हा बछड़ा', en: 'Little Calf' }, habitat: 'meadow', sound: 'calf', fact: { hi: 'बछड़ा अपनी माँ के साथ हरे मैदान में खेलता है!', en: 'The calf plays in the green meadow with its mother!' } },
+      { icon: '🦆', name: { hi: 'बत्तख', en: 'Duck' }, habitat: 'water', sound: 'water', fact: { hi: 'बत्तख यमुना जी के जल में छप-छप तैरती है!', en: 'The duck paddles and splashes in the Yamuna water!' } }
     ];
   }
 
@@ -6174,6 +6179,10 @@ class HabitatGame {
     else if (c.sound === 'water') window.toddlerAudio.playWaterSprinkle();
     else if (c.sound === 'parrot') window.toddlerAudio.playShukaCall();
     else if (c.sound === 'horse') window.toddlerAudio.playHorseNeigh();
+    else if (c.sound === 'deer') window.toddlerAudio.playDeerCall();
+    else if (c.sound === 'elephant') window.toddlerAudio.playElephantTrumpet();
+    else if (c.sound === 'koel') window.toddlerAudio.playKoelCall();
+    else if (c.sound === 'calf') window.toddlerAudio.playCalfMoo();
     else window.toddlerAudio.playTempleBell(880);
   }
 
@@ -6290,15 +6299,27 @@ class BalaYogaGame {
     this.done = {};
     this.holding = false;
     this.breathsPerPose = 3;
-    this.poses = [
+    this.posesPerRound = 4;
+    this.allPoses = [
       { id: 'tree', icon: '🌳', name: { hi: 'वृक्षासन (Tree Pose)', en: 'Vrikshasana (Tree Pose)' }, cue: { hi: 'पेड़ की तरह सीधे खड़े होकर हाथ ऊपर उठाएं और श्वास लें!', en: 'Stand tall like a Kadamba tree, raise both arms high, and breathe!' }, sound: 'birds' },
       { id: 'peacock', icon: '🦚', name: { hi: 'मयूरासन (Peacock Stretch)', en: 'Mayurasana (Peacock Stretch)' }, cue: { hi: 'मोर की तरह पंख फैलाकर धीरे से झुकें और मुस्कुराएं!', en: 'Spread your arms wide like peacock feathers and stretch gently!' }, sound: 'peacock' },
       { id: 'cow', icon: '🐮', name: { hi: 'गौ-मार्जरासन (Cow Stretch)', en: 'Gau-Asana (Happy Cow Stretch)' }, cue: { hi: 'हाथ और घुटने जमीन पर रखकर प्यारी गऊ माता की तरह पीठ झुलाएं!', en: 'On hands and knees, arch your back gently like sweet Gau Mata!' }, sound: 'cow' },
-      { id: 'lotus', icon: '🪷', name: { hi: 'पद्मासन (Lotus Calm)', en: 'Padmasana (Lotus Calm)' }, cue: { hi: 'पालथी मारकर सीधे बैठें, आँखें बंद करें और शान्ति से श्वास लें!', en: 'Sit cross-legged like a blooming lotus, smile, and take one calm breath!' }, sound: 'om' }
+      { id: 'lotus', icon: '🪷', name: { hi: 'पद्मासन (Lotus Calm)', en: 'Padmasana (Lotus Calm)' }, cue: { hi: 'पालथी मारकर सीधे बैठें, आँखें बंद करें और शान्ति से श्वास लें!', en: 'Sit cross-legged like a blooming lotus, smile, and take one calm breath!' }, sound: 'om' },
+      { id: 'butterfly', icon: '🦋', name: { hi: 'तितली आसन (Butterfly)', en: 'Titli Asana (Butterfly)' }, cue: { hi: 'बैठकर दोनों तलवे मिलाएं और घुटनों को तितली के पंखों की तरह हिलाएं!', en: 'Sit down, press your feet together, and flap your knees like butterfly wings!' }, sound: 'birds' },
+      { id: 'cobra', icon: '🐍', name: { hi: 'भुजंगासन (Cobra)', en: 'Bhujangasana (Cobra)' }, cue: { hi: 'पेट के बल लेटकर हाथों के सहारे सिर और छाती धीरे से ऊपर उठाएं!', en: 'Lie on your tummy and gently lift your head and chest up with your hands!' }, sound: 'om' },
+      { id: 'lion', icon: '🦁', name: { hi: 'सिंहासन (Lion)', en: 'Simhasana (Lion)' }, cue: { hi: 'घुटनों पर बैठें, जीभ बाहर निकालें और शेर की तरह ज़ोर से दहाड़ें!', en: 'Kneel down, stick out your tongue, and roar like a mighty lion!' }, sound: 'om' },
+      { id: 'mountain', icon: '⛰️', name: { hi: 'ताड़ासन (Mountain)', en: 'Tadasana (Mountain)' }, cue: { hi: 'गोवर्धन पर्वत की तरह सीधे और स्थिर खड़े हों और गहरी श्वास लें!', en: 'Stand tall and still like Govardhan mountain and take a deep breath!' }, sound: 'birds' }
     ];
+    this.poses = this.allPoses.slice(0, this.posesPerRound);
+  }
+
+  // Each round is a fresh pick of four poses, so the practice changes from day to day
+  buildRound() {
+    return GamePlayKit.sample(this.allPoses, this.posesPerRound);
   }
 
   start() {
+    this.poses = this.buildRound();
     this.poseIdx = 0;
     this.done = {};
     this.holding = false;
@@ -6402,8 +6423,13 @@ class BalaYogaGame {
         window.toddlerAudio.speak({ hi: 'शाबाश! बहुत सुन्दर योग!', en: 'Bravo! Wonderful yoga pose!' });
       }
       this.timers.later(() => {
-        if (allDone) this.done = {};
-        this.poseIdx = (this.poseIdx + 1) % this.poses.length;
+        if (allDone) {
+          this.done = {};
+          this.poses = this.buildRound();
+          this.poseIdx = 0;
+        } else {
+          this.poseIdx = (this.poseIdx + 1) % this.poses.length;
+        }
         this.render();
         this.timers.later(() => this.speakPose(this.poses[this.poseIdx]), 300);
       }, allDone ? 3600 : 1800);
@@ -6707,6 +6733,7 @@ class SanskaraValuesGame {
     this.solved = false;
     this.round = [];
     this.choiceOrder = ['good', 'other'];
+    this.roundLength = 6;
     this.scenarios = [
       {
         icon: '🐦',
@@ -6749,6 +6776,34 @@ class SanskaraValuesGame {
         good: { icon: '🤗', label: { hi: 'साथ मिलकर खेलें (प्रेम)', en: 'Play Together (Love)' } },
         other: { icon: '✊', label: { hi: 'खिलौना छीन लें', en: 'Snatch It Away' } },
         praise: { hi: 'वाह! मिल-जुलकर खेलने से प्यार बढ़ता है!', en: 'Lovely! Playing together makes love grow!' }
+      },
+      {
+        icon: '🍌',
+        prompt: { hi: 'केला खाने के बाद छिलका हाथ में है! हम क्या करें?', en: 'You finished your banana and have the peel! What should we do?' },
+        good: { icon: '🗑️', label: { hi: 'कूड़ेदान में डालें (स्वच्छता)', en: 'Put It in the Bin (Cleanliness)' } },
+        other: { icon: '🛣️', label: { hi: 'रास्ते पर फेंक दें', en: 'Drop It on the Path' } },
+        praise: { hi: 'शाबाश! अपना घर और वृन्दावन साफ़ रखना अच्छी आदत है!', en: 'Well done! Keeping our home and Vrindavan clean is a good habit!' }
+      },
+      {
+        icon: '🎁',
+        prompt: { hi: 'मौसी ने आपको प्यारा उपहार दिया! हम क्या कहें?', en: 'Aunty gave you a lovely gift! What should we say?' },
+        good: { icon: '🙏', label: { hi: 'धन्यवाद कहें (कृतज्ञता)', en: 'Say Thank You (Gratitude)' } },
+        other: { icon: '🤐', label: { hi: 'कुछ न कहें', en: 'Say Nothing' } },
+        praise: { hi: 'बहुत सुन्दर! धन्यवाद कहने से सबका मन खुश होता है!', en: 'Beautiful! Saying thank you makes every heart happy!' }
+      },
+      {
+        icon: '🏺',
+        prompt: { hi: 'खेलते-खेलते आपसे मटकी टूट गई! हम क्या करें?', en: 'Oops, the pot broke while you were playing! What should we do?' },
+        good: { icon: '🗣️', label: { hi: 'माँ को सच बताएं (सत्य)', en: 'Tell Mother the Truth (Honesty)' } },
+        other: { icon: '🙈', label: { hi: 'छिपा दें', en: 'Hide It' } },
+        praise: { hi: 'शाबाश! सच बोलना सबसे बड़ी बहादुरी है!', en: 'Bravo! Telling the truth is the bravest thing!' }
+      },
+      {
+        icon: '😢',
+        prompt: { hi: 'आपका मित्र गिर गया और रो रहा है! हम क्या करें?', en: 'Your friend fell down and is crying! What should we do?' },
+        good: { icon: '🫂', label: { hi: 'उठाकर गले लगाएं (करुणा)', en: 'Help Them Up with a Hug (Compassion)' } },
+        other: { icon: '😆', label: { hi: 'हँसने लगें', en: 'Laugh at Them' } },
+        praise: { hi: 'वाह! दुख में मित्र का साथ देना सच्ची मित्रता है!', en: 'Lovely! Helping a friend who is sad is true friendship!' }
       }
     ];
   }
@@ -6765,7 +6820,7 @@ class SanskaraValuesGame {
   }
 
   start() {
-    this.round = GamePlayKit.shuffle(this.scenarios);
+    this.round = GamePlayKit.sample(this.scenarios, this.roundLength);
     this.idx = 0;
     this.prepareQuestion();
     this.render();
@@ -6846,7 +6901,7 @@ class SanskaraValuesGame {
           }
           this.timers.later(() => {
             if (isRoundEnd) {
-              this.round = GamePlayKit.shuffle(this.scenarios);
+              this.round = GamePlayKit.sample(this.scenarios, this.roundLength);
               this.idx = 0;
             } else {
               this.idx++;

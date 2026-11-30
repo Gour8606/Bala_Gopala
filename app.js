@@ -1416,7 +1416,7 @@ class ToddlerApp {
       },
       yoga: {
         hi: "बाल योग! कान्हा के साथ वृक्षासन, मयूरासन और पद्मासन जैसे आसान योग करके शरीर को स्वस्थ और मन को शान्त बनाओ!",
-        en: "Bala Yoga! Follow Kanha through gentle tree, peacock, cow, and lotus poses for a strong body and calm mind!"
+        en: "Bala Yoga! Follow Kanha through four gentle animal and nature poses, holding each for three calm breaths!"
       },
       ritu: {
         hi: "ऋतु चक्र! वसन्त, ग्रीष्म, वर्षा, शरद, हेमन्त और शिशिर—भारत की ६ पावन ऋतुओं और उनके संगीत को सुनो!",
