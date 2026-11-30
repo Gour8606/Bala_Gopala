@@ -27,6 +27,10 @@ A culturally authentic, infant-safe, zero-dependency progressive web application
 
 ---
 
+### 🔊 Sounds
+- Every sound is generated in code. The cow, calf and shankha use a voice-like model (a wavering larynx or lip buzz shaped by moving resonances, with breath and a little echo), so they vary slightly each time.
+- For real recordings, drop files such as `sounds/cow.mp3` or `sounds/shankha.mp3` in place and run `npm run voice-pack`; the app plays them instead and keeps the synthesized sound for anything missing. See `sounds/README.md`.
+
 ### 🎙️ Guidance in Your Own Voice
 - In the Parent Guide (behind the grown-up gate), **Record Voice Guidance** lets a parent record each game's "how to play" line in Hindi and/or English (up to 30 seconds each).
 - A recorded game speaks in the parent's voice; any game without a recording keeps using the device's synthesized voice.

@@ -4,7 +4,7 @@ These rules apply whenever Antigravity works on this repository:
 
 ## 1. Zero External Runtime Dependencies
 - All artwork must remain 100% scalable vector graphics (SVG) defined in `vedic-assets.js` with no external image URLs.
-- All sound effects and music must remain procedural using the Web Audio API in `audio.js` with no external audio file downloads. The one exception is spoken "how to play" guidance: human recordings may be shipped in `voice/` (same-origin files listed in `voice/manifest.json`, built with `npm run voice-pack`), played through `playVoiceClip()` so they still pass the limiter.
+- All sound effects and music must remain procedural using the Web Audio API in `audio.js` with no external audio file downloads. The one exception is spoken "how to play" guidance: human recordings may be shipped in `voice/` (same-origin files listed in `voice/manifest.json`, built with `npm run voice-pack`), played through `playVoiceClip()` so they still pass the limiter. Likewise, real recordings of a few named sounds (cow, shankha, …) may be placed in `sounds/`; `playSample()` plays them through the limiter and every sound keeps its synthesized fallback.
 - The app must function 100% offline via the Service Worker (`sw.js`).
 
 ## 2. Toddler Ear Safety & Hearing Protection

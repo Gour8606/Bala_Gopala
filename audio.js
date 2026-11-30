@@ -22,6 +22,7 @@ class ToddlerAudio {
     this.activeVoices = [];
     this.maxVoices = 24; // Polyphony ceiling to avoid CPU spikes during simultaneous toddler mashing
     this.initAudioContext();
+    this.loadSoundPack();
     this.initSpeechVoices();
     this.bindLifecycleListeners();
   }
@@ -223,239 +224,335 @@ class ToddlerAudio {
   }
 
   // =========================================================================
-  // AUTHENTIC ANIMAL SOUNDS (Bala Krishna's Vrindavan Animal Friends)
-  // Enhanced Organic Synthesis with Parallel Vowel Formants & Realistic Inflections
+  // SHARED BUILDING BLOCKS FOR LIFELIKE SOUNDS
   // =========================================================================
 
-  // 1. Authentic Realistic Cow Moo (Gau Mata: "Hambaaa~")
-  // Features: Deep chest fundamental, parallel vowel formants (u -> a -> o),
-  // warm vocal cord saturation, sub-rumble, and nostril breath puff.
+  // White noise, generated once per length and reused
+  getNoiseBuffer(seconds) {
+    if (!this._noiseBuffers) this._noiseBuffers = {};
+    const key = String(seconds);
+    if (this._noiseBuffers[key] && this._noiseBuffers[key].sampleRate === this.ctx.sampleRate) return this._noiseBuffers[key];
+    const size = Math.floor(this.ctx.sampleRate * seconds);
+    const buffer = this.ctx.createBuffer(1, size, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+    this._noiseBuffers[key] = buffer;
+    return buffer;
+  }
+
+  // A sense of place: 'room' is open air near a cowshed wall, 'hall' is a stone temple.
+  // Returns a node to send a little of a sound into; the echo joins the limiter chain.
+  getSpaceSend(kind) {
+    if (!this.ctx || typeof this.ctx.createConvolver !== 'function') return null;
+    if (!this._spaces) this._spaces = {};
+    if (this._spaces[kind] && this._spaces[kind].context === this.ctx) return this._spaces[kind];
+    const seconds = kind === 'hall' ? 2.4 : 0.7;
+    const decay = kind === 'hall' ? 2.6 : 4.5;
+    const rate = this.ctx.sampleRate;
+    const size = Math.floor(rate * seconds);
+    const impulse = this.ctx.createBuffer(2, size, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let smooth = 0;
+      for (let i = 0; i < size; i++) {
+        // Echoes grow duller as they die away, as they do off stone and earth
+        const fade = Math.pow(1 - i / size, decay);
+        const mix = 0.25 + 0.6 * (i / size);
+        smooth = smooth * mix + (Math.random() * 2 - 1) * (1 - mix);
+        data[i] = smooth * fade;
+      }
+    }
+    const convolver = this.ctx.createConvolver();
+    convolver.buffer = impulse;
+    const wet = this.ctx.createGain();
+    wet.gain.setValueAtTime(kind === 'hall' ? 0.9 : 0.7, this.ctx.currentTime);
+    convolver.connect(wet);
+    wet.connect(this.getDestination());
+    this._spaces[kind] = convolver;
+    return convolver;
+  }
+
+  // Slow random wander (a few Hz) for pitch or loudness: living voices are never perfectly steady
+  connectWander(target, depth, startTime, stopTime, speedHz) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(2);
+    src.loop = true;
+    const smooth = this.ctx.createBiquadFilter();
+    smooth.type = 'lowpass';
+    smooth.frequency.setValueAtTime(speedHz || 9, startTime);
+    const amount = this.ctx.createGain();
+    // Low-passed noise is quiet, so the depth is scaled up to give roughly +/- depth
+    amount.gain.setValueAtTime(depth * 14, startTime);
+    src.connect(smooth);
+    smooth.connect(amount);
+    amount.connect(target);
+    src.start(startTime, Math.random() * 1.5);
+    src.stop(stopTime);
+  }
+
+  // =========================================================================
+  // SOUND PACK — real recordings that replace a synthesized sound when present.
+  // sounds/manifest.json maps a sound name ("cow", "shankha", ...) to an audio
+  // file inside sounds/. Anything not in the pack keeps its synthesized sound.
+  // =========================================================================
+  loadSoundPack() {
+    this.soundPack = {};
+    this.soundBuffers = {};
+    if (typeof fetch !== 'function') return;
+    fetch('sounds/manifest.json').then((response) => {
+      return response.ok ? response.json() : null;
+    }).then((manifest) => {
+      const sounds = manifest && manifest.sounds;
+      if (!sounds || typeof sounds !== 'object') return;
+      Object.keys(sounds).forEach((name) => {
+        const file = sounds[name];
+        if (!/^[a-z_]+$/.test(name) || typeof file !== 'string' || !/^[a-z0-9_-]+\.(mp3|m4a|ogg|wav)$/.test(file)) return;
+        this.soundPack[name] = 'sounds/' + file;
+      });
+      this.preloadSoundPack();
+    }).catch(() => { /* no sound pack: every sound stays synthesized */ });
+  }
+
+  preloadSoundPack() {
+    if (!this.ctx || !this.soundPack) return;
+    Object.keys(this.soundPack).forEach((name) => {
+      if (this.soundBuffers[name] !== undefined) return;
+      this.soundBuffers[name] = null; // loading
+      fetch(this.soundPack[name]).then((response) => {
+        return response.ok ? response.arrayBuffer() : null;
+      }).then((data) => {
+        if (!data || !data.byteLength) return;
+        const self = this;
+        const done = function(buffer) { if (buffer) self.soundBuffers[name] = buffer; };
+        const failed = function() { /* undecodable file: the synthesized sound is used */ };
+        const promise = this.ctx.decodeAudioData(data, done, failed);
+        if (promise && typeof promise.catch === 'function') promise.catch(failed);
+      }).catch(() => {});
+    });
+  }
+
+  // Plays the recording for `name` if the pack has one ready. Returns false when
+  // it does not, so the caller carries on with its synthesized sound.
+  playSample(name, pitchRatio, level) {
+    if (!this.ctx || !this.soundBuffers || !this.soundBuffers[name]) return false;
+    const buffer = this.soundBuffers[name];
+    const t = this.ctx.currentTime;
+    const rate = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? Math.max(0.6, Math.min(1.8, pitchRatio)) : 1.0;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.setValueAtTime(rate, t);
+    const duration = Math.min(buffer.duration / rate, 6);
+    const gain = this.ctx.createGain();
+    const peak = typeof level === 'number' ? level : 0.7;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(peak, t + 0.02);
+    gain.gain.setValueAtTime(peak, t + Math.max(0.03, duration - 0.12));
+    gain.gain.linearRampToValueAtTime(0.0001, t + duration);
+    source.connect(gain);
+    gain.connect(this.getDestination());
+    this.registerVoice(gain, 6, duration);
+    source.start(t);
+    source.stop(t + duration + 0.02);
+    return true;
+  }
+
+  // =========================================================================
+  // ANIMAL SOUNDS (Bala Krishna's Vrindavan Animal Friends)
+  // =========================================================================
+
+  // A lowing voice built the way a real one is: a buzzing larynx (with the small
+  // wobbles and roughness of a living throat and a breath of air) shaped by a
+  // mouth that starts closed and nasal ("mmm"), opens ("ooo-aah") and closes again.
+  playLowing(p) {
+    const t = this.ctx.currentTime;
+    const d = p.duration;
+    const openAt = p.openAt;       // mouth starts to open
+    const peakAt = p.peakAt;       // loudest, most open point
+    const closeAt = d * 0.74;      // mouth closing, voice falling away
+
+    // --- larynx ---
+    const voice = this.ctx.createOscillator();
+    voice.type = 'sawtooth';
+    const f = voice.frequency;
+    f.setValueAtTime(p.f0[0], t);
+    f.linearRampToValueAtTime(p.f0[1], t + openAt);
+    f.linearRampToValueAtTime(p.f0[2], t + peakAt);
+    f.linearRampToValueAtTime(p.f0[2] * 0.9, t + closeAt);
+    f.exponentialRampToValueAtTime(p.f0[3], t + d);
+    this.connectWander(f, p.f0[2] * 0.02, t, t + d, 7);
+    const tremor = this.ctx.createOscillator();
+    const tremorDepth = this.ctx.createGain();
+    tremor.frequency.setValueAtTime(p.tremorHz, t);
+    tremorDepth.gain.setValueAtTime(0.001, t);
+    tremorDepth.gain.linearRampToValueAtTime(p.f0[2] * p.tremor, t + peakAt);
+    tremor.connect(tremorDepth);
+    tremorDepth.connect(f);
+
+    // Roughness: a voice an octave below that comes in as the call gets loud
+    const rough = this.ctx.createOscillator();
+    rough.type = 'sawtooth';
+    rough.frequency.setValueAtTime(p.f0[0] / 2, t);
+    rough.frequency.linearRampToValueAtTime(p.f0[1] / 2, t + openAt);
+    rough.frequency.linearRampToValueAtTime(p.f0[2] / 2, t + peakAt);
+    rough.frequency.linearRampToValueAtTime(p.f0[2] * 0.9 / 2, t + closeAt);
+    rough.frequency.exponentialRampToValueAtTime(p.f0[3] / 2, t + d);
+    const roughGain = this.ctx.createGain();
+    roughGain.gain.setValueAtTime(0.0001, t);
+    roughGain.gain.linearRampToValueAtTime(p.roughness, t + peakAt);
+    roughGain.gain.linearRampToValueAtTime(p.roughness * 0.4, t + closeAt);
+    rough.connect(roughGain);
+
+    // Breath passing through the throat for the whole call
+    const breath = this.ctx.createBufferSource();
+    breath.buffer = this.getNoiseBuffer(2);
+    breath.loop = true;
+    const breathTone = this.ctx.createBiquadFilter();
+    breathTone.type = 'highpass';
+    breathTone.frequency.setValueAtTime(350, t);
+    const breathGain = this.ctx.createGain();
+    breathGain.gain.setValueAtTime(p.breath * 1.6, t);
+    breathGain.gain.linearRampToValueAtTime(p.breath, t + openAt);
+    breathGain.gain.linearRampToValueAtTime(p.breath * 1.4, t + d);
+    breath.connect(breathTone);
+    breathTone.connect(breathGain);
+
+    const voiceGain = this.ctx.createGain();
+    voiceGain.gain.setValueAtTime(0.5, t);
+    voice.connect(voiceGain);
+
+    // The throat softens the buzz; it brightens as the animal calls harder
+    const throat = this.ctx.createBiquadFilter();
+    throat.type = 'lowpass';
+    throat.Q.setValueAtTime(0.5, t);
+    throat.frequency.setValueAtTime(p.bright[0], t);
+    throat.frequency.linearRampToValueAtTime(p.bright[0] * 1.3, t + openAt);
+    throat.frequency.linearRampToValueAtTime(p.bright[1], t + peakAt);
+    throat.frequency.linearRampToValueAtTime(p.bright[1] * 0.8, t + closeAt);
+    throat.frequency.exponentialRampToValueAtTime(p.bright[0], t + d);
+    voiceGain.connect(throat);
+    roughGain.connect(throat);
+    breathGain.connect(throat);
+
+    // --- mouth and nose: three resonances that move as the mouth opens and closes ---
+    const out = this.ctx.createGain();
+    const formant = (closed, open, end, q, levelClosed, levelOpen) => {
+      const band = this.ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.setValueAtTime(q, t);
+      band.frequency.setValueAtTime(closed, t);
+      band.frequency.setValueAtTime(closed, t + openAt * 0.8);
+      band.frequency.linearRampToValueAtTime(open, t + peakAt);
+      band.frequency.linearRampToValueAtTime(open * 0.97, t + closeAt);
+      band.frequency.linearRampToValueAtTime(end, t + d);
+      const level = this.ctx.createGain();
+      level.gain.setValueAtTime(levelClosed, t);
+      level.gain.setValueAtTime(levelClosed, t + openAt * 0.8);
+      level.gain.linearRampToValueAtTime(levelOpen, t + peakAt);
+      level.gain.linearRampToValueAtTime(levelOpen * 0.8, t + closeAt);
+      level.gain.linearRampToValueAtTime(levelClosed, t + d);
+      throat.connect(band);
+      band.connect(level);
+      level.connect(out);
+    };
+    formant(p.f1[0], p.f1[1], p.f1[2], 4.5, 1.0, 1.0);
+    formant(p.f2[0], p.f2[1], p.f2[2], 6, 0.12, 0.7);
+    formant(p.f3[0], p.f3[1], p.f3[2], 7, 0.03, 0.3);
+    // The chest: a little of the raw low voice under the resonances
+    const chest = this.ctx.createBiquadFilter();
+    chest.type = 'lowpass';
+    chest.frequency.setValueAtTime(p.f0[2] * 1.6, t);
+    const chestGain = this.ctx.createGain();
+    chestGain.gain.setValueAtTime(0.35, t);
+    throat.connect(chest);
+    chest.connect(chestGain);
+    chestGain.connect(out);
+
+    // --- loudness: a soft closed-mouth start, a full call, and a tail that sags ---
+    const master = this.ctx.createGain();
+    const g = master.gain;
+    g.setValueAtTime(0.0001, t);
+    g.linearRampToValueAtTime(p.level * 0.3, t + openAt * 0.5);
+    g.linearRampToValueAtTime(p.level * 0.42, t + openAt);
+    g.linearRampToValueAtTime(p.level, t + peakAt);
+    g.linearRampToValueAtTime(p.level * 0.6, t + closeAt);
+    g.linearRampToValueAtTime(p.level * 0.14, t + closeAt + (d - closeAt) * 0.6);
+    g.exponentialRampToValueAtTime(0.0001, t + d);
+    this.connectWander(g, p.level * 0.04, t, t + d, 18);
+    out.connect(master);
+    master.connect(this.getDestination());
+    const space = this.getSpaceSend('room');
+    if (space) {
+      const send = this.ctx.createGain();
+      send.gain.setValueAtTime(0.16, t);
+      master.connect(send);
+      send.connect(space);
+    }
+    this.registerVoice(master, 6, d);
+
+    [voice, rough, tremor, breath].forEach((node) => {
+      node.start(t);
+      node.stop(t + d + 0.05);
+    });
+  }
+
+  // 1. Cow Moo (Gau Mata: "Mmm-ooo-aah")
   playCowMoo(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(28);
+    if (this.playSample('cow', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const duration = 2.0;
+    // No two moos are quite the same
+    const vary = 0.96 + Math.random() * 0.08;
+    const duration = 2.6 + Math.random() * 0.3;
+    this.playLowing({
+      duration: duration,
+      openAt: 0.42,
+      peakAt: duration * 0.56,
+      f0: [88 * pr * vary, 104 * pr * vary, 172 * pr * vary, 96 * pr * vary],
+      tremorHz: 5.2,
+      tremor: 0.004,
+      roughness: 0.1,
+      breath: 0.035,
+      bright: [520, 2300],
+      f1: [260, 560, 400],
+      f2: [820, 1080, 880],
+      f3: [2100, 2450, 2200],
+      level: 1.5
+    });
 
-    // Vocal cord carrier: Dual detuned sawtooth for rich vocal cord roughness
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc2.type = 'sawtooth';
-
-    const baseF = 112 * pr;
-    const peakF = 152 * pr;
-    const endF = 90 * pr;
-
-    osc1.frequency.setValueAtTime(baseF, t);
-    osc1.frequency.exponentialRampToValueAtTime(peakF, t + 0.38);
-    osc1.frequency.setValueAtTime(peakF * 0.98, t + 1.25);
-    osc1.frequency.exponentialRampToValueAtTime(endF, t + duration);
-
-    osc2.frequency.setValueAtTime(baseF + 1.2, t);
-    osc2.frequency.exponentialRampToValueAtTime(peakF + 1.5, t + 0.38);
-    osc2.frequency.setValueAtTime((peakF * 0.98) + 1.2, t + 1.25);
-    osc2.frequency.exponentialRampToValueAtTime(endF + 0.8, t + duration);
-
-    // Warm throat vibrato (4.6 Hz)
-    const vibrato = this.ctx.createOscillator();
-    const vibratoGain = this.ctx.createGain();
-    vibrato.frequency.setValueAtTime(4.6, t);
-    vibratoGain.gain.setValueAtTime(3.2 * pr, t);
-    vibratoGain.gain.linearRampToValueAtTime(5.8 * pr, t + 0.6);
-    vibratoGain.gain.linearRampToValueAtTime(2.0 * pr, t + duration);
-    vibrato.connect(osc1.frequency);
-    vibrato.connect(osc2.frequency);
-
-    // Vocal cords distortion shaper for organic warmth
-    const shaper = this.ctx.createWaveShaper();
-    shaper.curve = this.makeDistortionCurve(16);
-
-    const voiceMix = this.ctx.createGain();
-    voiceMix.gain.setValueAtTime(0.5, t);
-    osc1.connect(shaper);
-    osc2.connect(shaper);
-    shaper.connect(voiceMix);
-
-    // PARALLEL ACOUSTIC VOCAL TRACT FORMANTS (Fant's Speech Production Model)
-    // Formant 1: Chest Resonance (~420Hz)
-    const f1 = this.ctx.createBiquadFilter();
-    const g1 = this.ctx.createGain();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(380, t);
-    f1.frequency.linearRampToValueAtTime(460, t + 0.4);
-    f1.frequency.linearRampToValueAtTime(360, t + duration);
-    f1.Q.setValueAtTime(3.0, t);
-    g1.gain.setValueAtTime(0.44, t);
-    voiceMix.connect(f1);
-    f1.connect(g1);
-
-    // Formant 2: Mouth/Muzzle Vowel sweep (/u/ to /a/ to /o/)
-    const f2 = this.ctx.createBiquadFilter();
-    const g2 = this.ctx.createGain();
-    f2.type = 'bandpass';
-    f2.frequency.setValueAtTime(700, t);
-    f2.frequency.linearRampToValueAtTime(940, t + 0.45);
-    f2.frequency.linearRampToValueAtTime(680, t + duration);
-    f2.Q.setValueAtTime(2.6, t);
-    g2.gain.setValueAtTime(0.38, t);
-    voiceMix.connect(f2);
-    f2.connect(g2);
-
-    // Formant 3: Nasal cavity overtone (~1320Hz)
-    const f3 = this.ctx.createBiquadFilter();
-    const g3 = this.ctx.createGain();
-    f3.type = 'bandpass';
-    f3.frequency.setValueAtTime(1320, t);
-    f3.Q.setValueAtTime(3.4, t);
-    g3.gain.setValueAtTime(0.18, t);
-    voiceMix.connect(f3);
-    f3.connect(g3);
-
-    // Sub-chest deep bass presence (Triangle wave at fundamental)
-    const subOsc = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    subOsc.type = 'triangle';
-    subOsc.frequency.setValueAtTime(baseF * 0.5, t);
-    subOsc.frequency.linearRampToValueAtTime(peakF * 0.5, t + 0.4);
-    subOsc.frequency.linearRampToValueAtTime(endF * 0.5, t + duration);
-    subGain.gain.setValueAtTime(0.24, t);
-    subOsc.connect(subGain);
-
-    // Nostril air turbulence at vocal onset (gentle breath puff)
-    const bufSize = Math.floor(this.ctx.sampleRate * 0.28);
-    const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
-    const nData = noiseBuf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      nData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.35));
-    }
-    const noiseSrc = this.ctx.createBufferSource();
-    noiseSrc.buffer = noiseBuf;
-    const noiseFilt = this.ctx.createBiquadFilter();
-    noiseFilt.type = 'bandpass';
-    noiseFilt.frequency.setValueAtTime(520, t);
-    noiseFilt.Q.setValueAtTime(2.0, t);
-    const noiseGain = this.ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.18, t);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-    noiseSrc.connect(noiseFilt);
-    noiseFilt.connect(noiseGain);
-
-    // Master Amplitude Vowel Envelope
-    const masterGain = this.ctx.createGain();
-    masterGain.gain.setValueAtTime(0.001, t);
-    masterGain.gain.linearRampToValueAtTime(0.52, t + 0.25);
-    masterGain.gain.setValueAtTime(0.48, t + 1.25);
-    masterGain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-
-    g1.connect(masterGain);
-    g2.connect(masterGain);
-    g3.connect(masterGain);
-    subGain.connect(masterGain);
-    noiseGain.connect(masterGain);
-
-    masterGain.connect(this.getDestination());
-    this.registerVoice(masterGain, 6, duration);
-
-    vibrato.start(t);
-    osc1.start(t);
-    osc2.start(t);
-    subOsc.start(t);
-    noiseSrc.start(t);
-
-    vibrato.stop(t + duration);
-    osc1.stop(t + duration);
-    osc2.stop(t + duration);
-    subOsc.stop(t + duration);
-    noiseSrc.stop(t + 0.28);
-
-    // Accompanying sweet cow bell jingle
+    // Accompanying cow bell jingle
     setTimeout(() => {
       if (!this.isMuted) this.playCowBell();
     }, 280);
   }
 
-  // 2. Adorable Baby Calf Moo (Bachhda: "Maaa-aaa~")
-  // Features: Higher tender pitch, flutter vibrato, parallel nasal formants.
+  // 2. Baby Calf (Bachhda: a short, high, wavering "Mmaa-aah")
   playCalfMoo(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(20);
+    if (this.playSample('calf', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const duration = 1.25;
-
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc2.type = 'triangle';
-
-    const baseF = 265 * pr;
-    const peakF = 355 * pr;
-    const endF = 215 * pr;
-
-    osc1.frequency.setValueAtTime(baseF, t);
-    osc1.frequency.linearRampToValueAtTime(peakF, t + 0.25);
-    osc1.frequency.setValueAtTime(peakF * 0.96, t + 0.7);
-    osc1.frequency.exponentialRampToValueAtTime(endF, t + duration);
-
-    osc2.frequency.setValueAtTime(baseF * 0.5, t);
-    osc2.frequency.linearRampToValueAtTime(peakF * 0.5, t + 0.25);
-    osc2.frequency.setValueAtTime((peakF * 0.96) * 0.5, t + 0.7);
-    osc2.frequency.exponentialRampToValueAtTime(endF * 0.5, t + duration);
-
-    // Rapid baby vocal tremolo (7.4 Hz)
-    const trem = this.ctx.createOscillator();
-    const tremGain = this.ctx.createGain();
-    trem.frequency.setValueAtTime(7.4, t);
-    tremGain.gain.setValueAtTime(9.0 * pr, t);
-    trem.connect(osc1.frequency);
-
-    // Parallel formants for baby nasal bleat
-    const f1 = this.ctx.createBiquadFilter();
-    const g1 = this.ctx.createGain();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(820, t);
-    f1.frequency.linearRampToValueAtTime(1080, t + 0.3);
-    f1.frequency.linearRampToValueAtTime(760, t + duration);
-    f1.Q.setValueAtTime(2.8, t);
-    g1.gain.setValueAtTime(0.44, t);
-
-    const f2 = this.ctx.createBiquadFilter();
-    const g2 = this.ctx.createGain();
-    f2.type = 'bandpass';
-    f2.frequency.setValueAtTime(1650, t);
-    f2.Q.setValueAtTime(3.2, t);
-    g2.gain.setValueAtTime(0.28, t);
-
-    osc1.connect(f1);
-    osc1.connect(f2);
-    f1.connect(g1);
-    f2.connect(g2);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.44, t + 0.15);
-    gain.gain.setValueAtTime(0.38, t + 0.7);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-
-    g1.connect(gain);
-    g2.connect(gain);
-    osc2.connect(gain);
-
-    gain.connect(this.getDestination());
-    this.registerVoice(gain, 6, duration);
-
-    trem.start(t);
-    osc1.start(t);
-    osc2.start(t);
-
-    trem.stop(t + duration);
-    osc1.stop(t + duration);
-    osc2.stop(t + duration);
+    const vary = 0.95 + Math.random() * 0.1;
+    const duration = 1.15 + Math.random() * 0.2;
+    this.playLowing({
+      duration: duration,
+      openAt: 0.16,
+      peakAt: duration * 0.45,
+      f0: [215 * pr * vary, 250 * pr * vary, 345 * pr * vary, 230 * pr * vary],
+      tremorHz: 7.5,
+      tremor: 0.008,
+      roughness: 0.05,
+      breath: 0.03,
+      bright: [900, 3200],
+      f1: [380, 820, 600],
+      f2: [1250, 1650, 1400],
+      f3: [2800, 3100, 2900],
+      level: 1.6
+    });
   }
 
   // 3. Brass Cow Bell (Gau Ghanti)
@@ -525,6 +622,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(22);
+    if (this.playSample('peacock', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -592,6 +690,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(30);
+    if (this.playSample('elephant', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -663,6 +762,7 @@ class ToddlerAudio {
   playKoelCall(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
+    if (this.playSample('koel', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -712,6 +812,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
+    if (this.playSample('goat', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -774,6 +875,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(22);
+    if (this.playSample('horse', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -841,6 +943,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
+    if (this.playSample('swan', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -907,6 +1010,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
+    if (this.playSample('parrot', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -941,6 +1045,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(15);
+    if (this.playSample('deer', pitchRatio)) return;
 
     const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
     const t = this.ctx.currentTime;
@@ -973,6 +1078,7 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
+    if (this.playSample('monkey')) return;
 
     const t = this.ctx.currentTime;
     // Rapid staccato vocal chattering "Whoop! Whoop! Khee-khee!"
@@ -1309,73 +1415,128 @@ class ToddlerAudio {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(35);
+    if (this.playSample('shankha')) return;
 
+    // A conch is a natural horn: buzzing lips drive one strong note that scoops up
+    // as the breath catches, grows brighter as it is blown harder, and rings on
+    // in the temple after the breath stops.
     const t = this.ctx.currentTime;
-    const dur = 2.1;
-    const fundamental = 220; // Sacred Sa
+    const dur = 3.3;
+    const note = 322 * (0.985 + Math.random() * 0.03);
+    const attack = 0.3;
+    const releaseAt = dur - 0.45;
 
-    // Lip buzz oscillator (sawtooth through resonant cavity formant filters)
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(fundamental * 0.94, t);
-    osc.frequency.linearRampToValueAtTime(fundamental * 1.19, t + 0.4);
-    osc.frequency.setValueAtTime(fundamental * 1.19, t + 1.2);
-    osc.frequency.exponentialRampToValueAtTime(fundamental * 0.92, t + dur);
+    const pitch = (osc, ratio) => {
+      const f = osc.frequency;
+      f.setValueAtTime(note * 0.84 * ratio, t);
+      f.exponentialRampToValueAtTime(note * 1.006 * ratio, t + attack * 0.8);
+      f.linearRampToValueAtTime(note * ratio, t + attack * 1.6);
+      f.linearRampToValueAtTime(note * 1.008 * ratio, t + releaseAt);
+      f.exponentialRampToValueAtTime(note * 0.93 * ratio, t + dur);
+      this.connectWander(f, note * 0.004 * ratio, t, t + dur, 8);
+    };
+    // Two lip buzzes a hair apart give the slow shimmer of a real blown shell
+    const lipA = this.ctx.createOscillator();
+    const lipB = this.ctx.createOscillator();
+    lipA.type = 'sawtooth';
+    lipB.type = 'sawtooth';
+    pitch(lipA, 1);
+    pitch(lipB, 1.0035);
+    const body = this.ctx.createOscillator();
+    body.type = 'sine';
+    pitch(body, 1);
 
-    // Subtle embouchure lip pressure modulation (5.8Hz)
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    lfo.frequency.setValueAtTime(5.8, t);
-    lfoGain.gain.setValueAtTime(3.5, t);
-    lfo.connect(osc.frequency);
+    // The player's breath wavers a little once the note is held
+    const waver = this.ctx.createOscillator();
+    const waverDepth = this.ctx.createGain();
+    waver.frequency.setValueAtTime(5.1, t);
+    waverDepth.gain.setValueAtTime(0.001, t);
+    waverDepth.gain.linearRampToValueAtTime(note * 0.004, t + 1.2);
+    waver.connect(waverDepth);
+    waverDepth.connect(lipA.frequency);
+    waverDepth.connect(lipB.frequency);
 
-    // Formant 1: Conch spiral cavity acoustic resonance (~520Hz)
-    const f1 = this.ctx.createBiquadFilter();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(520, t);
-    f1.frequency.linearRampToValueAtTime(560, t + 0.4);
-    f1.Q.setValueAtTime(3.8, t);
+    const buzz = this.ctx.createGain();
+    buzz.gain.setValueAtTime(0.5, t);
+    lipA.connect(buzz);
+    lipB.connect(buzz);
 
-    // Formant 2: High horn flare overtone (~1040Hz)
-    const f2 = this.ctx.createBiquadFilter();
-    f2.type = 'peaking';
-    f2.frequency.setValueAtTime(1040, t);
-    f2.gain.setValueAtTime(6.0, t);
-    f2.Q.setValueAtTime(2.5, t);
+    // Horn brightness follows the breath: dull at the start, brassy at full blow
+    const horn = this.ctx.createBiquadFilter();
+    horn.type = 'lowpass';
+    horn.Q.setValueAtTime(1.1, t);
+    horn.frequency.setValueAtTime(420, t);
+    horn.frequency.linearRampToValueAtTime(1500, t + attack);
+    horn.frequency.linearRampToValueAtTime(2700, t + dur * 0.6);
+    horn.frequency.linearRampToValueAtTime(1900, t + releaseAt);
+    horn.frequency.exponentialRampToValueAtTime(500, t + dur);
+    buzz.connect(horn);
 
-    // Main Swell Amplitude Envelope
+    // The spiral of the shell rings at a few fixed pitches whatever note is blown
+    const shellA = this.ctx.createBiquadFilter();
+    shellA.type = 'peaking';
+    shellA.frequency.setValueAtTime(680, t);
+    shellA.Q.setValueAtTime(2.2, t);
+    shellA.gain.setValueAtTime(7, t);
+    const shellB = this.ctx.createBiquadFilter();
+    shellB.type = 'peaking';
+    shellB.frequency.setValueAtTime(1420, t);
+    shellB.Q.setValueAtTime(3, t);
+    shellB.gain.setValueAtTime(6, t);
+    const shellC = this.ctx.createBiquadFilter();
+    shellC.type = 'peaking';
+    shellC.frequency.setValueAtTime(2650, t);
+    shellC.Q.setValueAtTime(3.5, t);
+    shellC.gain.setValueAtTime(3, t);
+    horn.connect(shellA);
+    shellA.connect(shellB);
+    shellB.connect(shellC);
+
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.42, t + 0.45);
-    gain.gain.setValueAtTime(0.40, t + 1.3);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.13, t + attack * 0.5);
+    gain.gain.linearRampToValueAtTime(0.22, t + attack);
+    gain.gain.linearRampToValueAtTime(0.28, t + dur * 0.6);
+    gain.gain.linearRampToValueAtTime(0.24, t + releaseAt);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    this.connectWander(gain.gain, 0.008, t, t + dur, 14);
+    shellC.connect(gain);
+    const bodyGain = this.ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.5, t);
+    body.connect(bodyGain);
+    bodyGain.connect(gain);
 
-    osc.connect(f1);
-    f1.connect(f2);
-    f2.connect(gain);
+    // Air rushing through the shell: strongest as the note starts
+    const breath = this.ctx.createBufferSource();
+    breath.buffer = this.getNoiseBuffer(2);
+    breath.loop = true;
+    const breathTone = this.ctx.createBiquadFilter();
+    breathTone.type = 'bandpass';
+    breathTone.frequency.setValueAtTime(1700, t);
+    breathTone.Q.setValueAtTime(0.8, t);
+    const breathGain = this.ctx.createGain();
+    breathGain.gain.setValueAtTime(0.22, t);
+    breathGain.gain.linearRampToValueAtTime(0.05, t + attack * 1.5);
+    breathGain.gain.setValueAtTime(0.05, t + releaseAt);
+    breathGain.gain.linearRampToValueAtTime(0.12, t + dur);
+    breath.connect(breathTone);
+    breathTone.connect(breathGain);
+    breathGain.connect(gain);
+
     gain.connect(this.getDestination());
-
-    // Air breath rush through shell
-    const breathSize = Math.floor(this.ctx.sampleRate * 0.4);
-    const breathBuf = this.ctx.createBuffer(1, breathSize, this.ctx.sampleRate);
-    const bData = breathBuf.getChannelData(0);
-    for (let i = 0; i < breathSize; i++) {
-      bData[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * (i / breathSize)) * 0.06;
+    const space = this.getSpaceSend('hall');
+    if (space) {
+      const send = this.ctx.createGain();
+      send.gain.setValueAtTime(0.3, t);
+      gain.connect(send);
+      send.connect(space);
     }
-    const breathNoise = this.ctx.createBufferSource();
-    breathNoise.buffer = breathBuf;
-    const bFilter = this.ctx.createBiquadFilter();
-    bFilter.type = 'bandpass';
-    bFilter.frequency.setValueAtTime(800, t);
-    bFilter.Q.setValueAtTime(2.0, t);
-    breathNoise.connect(bFilter);
-    bFilter.connect(gain);
+    this.registerVoice(gain, 7, dur);
 
-    lfo.start(t);
-    osc.start(t);
-    breathNoise.start(t);
-    lfo.stop(t + dur + 0.05);
-    osc.stop(t + dur + 0.05);
+    [lipA, lipB, body, waver, breath].forEach((node) => {
+      node.start(t);
+      node.stop(t + dur + 0.05);
+    });
   }
 
   // 12. Bansuri (Lord Krishna's Bamboo Flute with Cane Resonance & Breath Chiff)

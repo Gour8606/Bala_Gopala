@@ -95,5 +95,49 @@ function main() {
   console.log('Wrote voice/manifest.json and voice/SCRIPT.md');
 }
 
-if (require.main === module) main();
-module.exports = { scan, buildScript, readGuidance };
+// Real recordings that replace a synthesized sound: sounds/<name>.mp3
+const SOUND_NAMES = ['cow', 'calf', 'shankha', 'peacock', 'elephant', 'koel', 'goat', 'horse', 'swan', 'parrot', 'deer', 'monkey'];
+const SOUNDS_DIR = path.join(__dirname, 'sounds');
+
+function scanSounds() {
+  const sounds = {};
+  const problems = [];
+  if (!fs.existsSync(SOUNDS_DIR)) return { sounds: sounds, problems: problems };
+  fs.readdirSync(SOUNDS_DIR).sort().forEach((name) => {
+    if (name.charAt(0) === '.' || name === 'manifest.json' || /\.md$/.test(name)) return;
+    const ext = path.extname(name).toLowerCase();
+    const key = path.basename(name, path.extname(name));
+    if (EXTENSIONS.indexOf(ext) === -1) { problems.push('sounds/' + name + ': not an audio file the app plays'); return; }
+    if (SOUND_NAMES.indexOf(key) === -1) { problems.push('sounds/' + name + ': "' + key + '" is not a sound the app can replace (' + SOUND_NAMES.join(', ') + ')'); return; }
+    if (name !== name.toLowerCase()) { problems.push('sounds/' + name + ': use a lower-case file name'); return; }
+    const size = fs.statSync(path.join(SOUNDS_DIR, name)).size;
+    if (size === 0) { problems.push('sounds/' + name + ': empty file'); return; }
+    if (size > MAX_BYTES) problems.push('sounds/' + name + ': ' + Math.round(size / 1024) + ' KB is large for a short sound (still included)');
+    if (sounds[key]) { problems.push('sounds/' + name + ': second recording for ' + key + ' ignored'); return; }
+    sounds[key] = name;
+  });
+  return { sounds: sounds, problems: problems };
+}
+
+function soundsMain(checkOnly) {
+  const result = scanSounds();
+  const found = Object.keys(result.sounds);
+  console.log('sounds: ' + found.length + ' of ' + SOUND_NAMES.length + ' recorded' + (found.length ? ' (' + found.join(', ') + ')' : ''));
+  result.problems.forEach((p) => console.log('  ! ' + p));
+  const manifestPath = path.join(SOUNDS_DIR, 'manifest.json');
+  const text = JSON.stringify({ sounds: result.sounds }, null, 2) + '\n';
+  if (checkOnly) {
+    const current = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, 'utf8') : '';
+    if (current !== text) { console.log('sounds/manifest.json is out of date - run: npm run voice-pack'); process.exit(1); }
+    return;
+  }
+  fs.mkdirSync(SOUNDS_DIR, { recursive: true });
+  fs.writeFileSync(manifestPath, text);
+  console.log('Wrote sounds/manifest.json');
+}
+
+if (require.main === module) {
+  main();
+  soundsMain(process.argv.indexOf('--check') !== -1);
+}
+module.exports = { scan, buildScript, readGuidance, scanSounds, SOUND_NAMES };

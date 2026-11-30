@@ -492,6 +492,20 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   assert(sanskara.scenarios.length >= 10 && sanskara.roundLength === 6, `Sanskara: rounds of 6 drawn from ${sanskara.scenarios.length} scenarios`);
   assert(habitat.creatures.length >= 15 && new Set(habitat.creatures.map((c) => c.icon)).size === habitat.creatures.length, `Habitat: ${habitat.creatures.length} different creatures`);
 
+  // Lifelike sounds and the optional pack of real recordings (sounds/)
+  const lowingBody = audioCode.slice(audioCode.indexOf('  playLowing(p) {'), audioCode.indexOf('  // 1. Cow Moo'));
+  assert(lowingBody.includes('this.connectWander(') && lowingBody.includes("getSpaceSend('room')") && lowingBody.includes('master.connect(this.getDestination())'), 'Cow and calf voices have natural wander and a sense of space, through the limiter');
+  const shankhaBody = audioCode.slice(audioCode.indexOf('  playShankha() {'), audioCode.indexOf('  // 12. Bansuri'));
+  assert(shankhaBody.includes("getSpaceSend('hall')") && shankhaBody.includes('gain.connect(this.getDestination())'), 'Shankha rings in a temple hall, through the limiter');
+  const spaceBody = audioCode.slice(audioCode.indexOf('  getSpaceSend(kind) {'), audioCode.indexOf('  connectWander('));
+  assert(spaceBody.includes('wet.connect(this.getDestination())'), 'Echo returns join the hearing-safety limiter chain');
+  const sampleBody = audioCode.slice(audioCode.indexOf('  playSample(name, pitchRatio, level) {'), audioCode.indexOf('  playLowing(p) {'));
+  assert(sampleBody.includes('gain.connect(this.getDestination())') && sampleBody.includes('return false'), 'Recorded sounds play through the limiter and fall back to synthesis when absent');
+  const soundTool = require('./voice-pack.js');
+  const soundManifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'sounds', 'manifest.json'), 'utf8'));
+  assert(JSON.stringify(soundTool.scanSounds().sounds) === JSON.stringify(soundManifest.sounds), 'sounds/manifest.json matches the files in sounds/ (run npm run voice-pack)');
+  assert(soundTool.SOUND_NAMES.every((n) => audioCode.includes("this.playSample('" + n + "'")), 'Every sound the pack can replace is wired to its recording');
+
   // Timers and hints
   const timers = new G.GameTimers();
   let fired = 0;
@@ -626,7 +640,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.6'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.7'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

@@ -127,7 +127,7 @@ named as shown, then run `npm run voice-pack`. A tick means the recording is pre
 - [ ] `voice/hi/yoga.mp3`  
   बाल योग! कान्हा के साथ वृक्षासन, मयूरासन और पद्मासन जैसे आसान योग करके शरीर को स्वस्थ और मन को शान्त बनाओ!
 - [ ] `voice/en/yoga.mp3`  
-  Bala Yoga! Follow Kanha through gentle tree, peacock, cow, and lotus poses for a strong body and calm mind!
+  Bala Yoga! Follow Kanha through four gentle animal and nature poses, holding each for three calm breaths!
 
 ## 🌦️ Ritu-Chakra (`ritu`)
 
