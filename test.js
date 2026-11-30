@@ -428,6 +428,84 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   hints.miss();
   assert(!afterOne && hints.shouldHint(), 'HintTracker: the hint appears on the second miss, not the first');
 
+  // Regression checks for bugs found in the 5.2 review
+  const audioMethods = {};
+  (audioCode.match(/^  [a-zA-Z_]+\(/gm) || []).forEach((m) => { audioMethods[m.trim().slice(0, -1)] = true; });
+  const calledAudio = {};
+  (gamesCode + appCode + audioCode).replace(/(?:toddlerAudio|self)\.(play[A-Za-z]+|speak[A-Za-z]*|stop[A-Za-z]+|start[A-Za-z]+|chantAarti|triggerHaptic)\(/g, (all, name) => { calledAudio[name] = true; return all; });
+  const missingAudio = Object.keys(calledAudio).filter((name) => !audioMethods[name]);
+  assert(missingAudio.length === 0, `Every audio method the app calls exists (${missingAudio.join(', ') || 'none missing'})`);
+
+  // A game whose render() does not attach its own listeners needs onLanguageChange(),
+  // otherwise the language toggle redraws it and leaves it unresponsive
+  const classBodies = gamesCode.split(/\nclass /).slice(1);
+  const deadAfterToggle = [];
+  classBodies.forEach((body) => {
+    const name = body.slice(0, body.indexOf(' '));
+    if (expectedGames.indexOf(name) === -1) return;
+    const renderAt = body.indexOf('\n  render() {');
+    if (renderAt === -1) return;
+    const renderBody = body.slice(renderAt, body.indexOf('\n  }\n', renderAt));
+    const bindsItself = /this\.bind[A-Za-z]*\(\)|addEventListener\(/.test(renderBody);
+    if (!bindsItself && body.indexOf('\n  onLanguageChange(') === -1) deadAfterToggle.push(name);
+  });
+  assert(deadAfterToggle.length === 0, `Every game stays interactive after a language switch (${deadAfterToggle.join(', ') || 'all fine'})`);
+
+  const cssCode = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+  ['confetti-star', 'stamp-ripple', 'matki-next-btn'].forEach((cls) => {
+    assert(cssCode.indexOf('.' + cls) !== -1, `Elements added with class "${cls}" are styled`);
+  });
+  assert(!/[\u0900-\u097F][a-zA-Z]|[a-zA-Z][\u0900-\u097F]/.test(gamesCode.replace(/\$\{[^}]*\}/g, ' ')), 'games.js: no Hindi word has stray Latin letters fused into it');
+
+  // Release 5.3: aarti library and grown-up voice guidance
+  const aartiSrc = audioCode.slice(audioCode.indexOf('  getAartiLibrary() {'), audioCode.indexOf('  // Plays the chosen aarti'));
+  const aartiHost = new Function(`return class AartiHost {\n${aartiSrc}\n};`)();
+  const aartis = new aartiHost().getAartiLibrary();
+  assert(aartis.length >= 6, `Aarti library offers several aartis (${aartis.length})`);
+  assert(aartis.every((a) => a.id && a.icon && a.title.hi && a.title.en && a.short.hi && a.short.en), 'Every aarti has an id, icon and bilingual names');
+  assert(aartis.every((a) => a.melody.length === 32 && a.melody.every((f) => f > 100 && f < 700)), 'Every aarti melody is 32 playable notes');
+  assert(aartis.every((a) => a.couplets.length >= 4 && a.couplets.every((c) => /[\u0900-\u097F]/.test(c))), 'Every aarti has at least four Devanagari couplets');
+  assert(Object.keys(aartis.reduce((seen, a) => { seen[a.id] = true; return seen; }, {})).length === aartis.length, 'Aarti ids are unique');
+  assert(gamesCode.includes('aarti-pick-btn') && gamesCode.includes("'selected_aarti'"), 'Aarti game has a picker and remembers the chosen aarti');
+
+  assert(/playVoiceClip\(arrayBuffer, onComplete, options\)/.test(audioCode) && /gain\.connect\(self\.getDestination\(\)\)/.test(audioCode.slice(audioCode.indexOf('playVoiceClip('), audioCode.indexOf('isVoiceClipPlaying()'))), 'Recorded voice guidance plays through the hearing-safety limiter');
+  assert(appCode.includes('VoiceoverStore') && appCode.includes("indexedDB.open"), 'Voice recordings are kept on the device (IndexedDB)');
+  assert(appCode.includes('useSynthVoice') && appCode.includes('playVoiceClip(buffer'), 'Game guidance uses the recorded voice and falls back to the synthesized one');
+  const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const parentModalHtml = indexHtml.slice(indexHtml.indexOf('id="parent-modal"'), indexHtml.indexOf('id="rewards-modal"'));
+  assert(parentModalHtml.includes('id="open-voice-modal-btn"') && indexHtml.split('id="open-voice-modal-btn"').length === 2, 'Voice recorder is reachable only from the gated Parent Guide');
+  assert(require('./server.js').SECURITY_HEADERS['Permissions-Policy'].includes('microphone=(self)'), 'Server allows the microphone for this origin only');
+  const appExports = (() => { try { return require('./app.js'); } catch (e) { return null; } })();
+  if (appExports && appExports.GAME_CATALOG) {
+    const guidanceKeys = (appCode.slice(appCode.indexOf('initGameGuidance() {'), appCode.indexOf('// On-Demand & Interactive Voice Help Speaker')).match(/^      ([a-z]+): \{$/gm) || []).map((m) => m.trim().split(':')[0]);
+    const withoutScript = appExports.GAME_CATALOG.map((g) => g.key).filter((k) => guidanceKeys.indexOf(k) === -1);
+    assert(withoutScript.length === 0, `Every game has a guidance script to read or record (${withoutScript.join(', ') || 'all present'})`);
+  }
+
+  // Shipped voice pack (voice/): human recordings listed in voice/manifest.json
+  if (appExports && appExports.VOICE_PACK_FILE) {
+    const packFile = appExports.VOICE_PACK_FILE;
+    assert(packFile.test('hi/bubbles.mp3') && packFile.test('en/aarti.m4a'), 'Voice pack accepts per-language audio files');
+    assert(!packFile.test('../server.js') && !packFile.test('https://x.test/a.mp3') && !packFile.test('hi/../../a.mp3') && !packFile.test('hi/a.js'), 'Voice pack rejects paths outside voice/ and non-audio files');
+    assert(appCode.includes('loadVoicePack()') && appCode.includes('loadPackClip(clipKey)'), 'App loads the shipped voice pack and falls back when a clip is missing');
+    const voiceManifestPath = path.join(__dirname, 'voice', 'manifest.json');
+    assert(fs.existsSync(voiceManifestPath), 'voice/manifest.json exists (empty pack is fine)');
+    const voiceManifest = JSON.parse(fs.readFileSync(voiceManifestPath, 'utf8'));
+    const packKeys = Object.keys(voiceManifest.clips || {});
+    const gameKeySet = appExports.GAME_CATALOG.map((g) => g.key);
+    const badClips = packKeys.filter((k) => {
+      const parts = k.split(':');
+      const file = voiceManifest.clips[k];
+      return parts.length !== 2 || gameKeySet.indexOf(parts[0]) === -1 || !packFile.test(file) || file.indexOf(parts[1] + '/') !== 0 || !fs.existsSync(path.join(__dirname, 'voice', file));
+    });
+    assert(badClips.length === 0, `Every voice pack entry names a real game and an existing file (${packKeys.length} clips${badClips.length ? ', bad: ' + badClips.join(', ') : ''})`);
+    const packTool = require('./voice-pack.js');
+    assert(JSON.stringify(packTool.scan().clips) === JSON.stringify(voiceManifest.clips), 'voice/manifest.json matches the files in voice/ (run npm run voice-pack)');
+    const scriptSheet = packTool.buildScript(packTool.readGuidance(), {});
+    assert(gameKeySet.every((k) => scriptSheet.includes('voice/hi/' + k + '.mp3') && scriptSheet.includes('voice/en/' + k + '.mp3')), 'Voice script sheet lists a Hindi and English line for every game');
+    assert(require('./server.js').resolvePublicPath('/voice-pack.js').status === 404, 'Voice pack builder script is not served');
+  }
+
   // Every game can earn exactly one sticker
   const stickerIds = G.ToddlerRewards.stickers.map((s) => s.id);
   assert(stickerIds.length === all22Games.length && new Set(stickerIds).size === stickerIds.length, `Sticker album has one unique sticker per game (${stickerIds.length})`);
@@ -470,7 +548,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.2'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.3'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

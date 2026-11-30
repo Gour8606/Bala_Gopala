@@ -23,7 +23,7 @@
   <!-- Typography is self-hosted (fonts/): no third-party requests, works fully offline -->
   <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
 
-  <link rel="stylesheet" href="styles.css?v=5.2">
+  <link rel="stylesheet" href="styles.css?v=5.3">
 </head>
 <body>
 
@@ -109,7 +109,7 @@
           <div class="journey-card-badge">🌟 दैनिक लीला यात्रा · Daily Journey</div>
           <p class="journey-card-desc" id="journey-card-desc">Curated 4-Step Routine: Pranam ➔ Montessori ➔ Music ➔ Shanti</p>
           <button class="journey-card-start-btn" id="journey-card-start-btn">
-            ✨ Play Guided Adventure ✨
+            ✨ <span id="journey-card-start-label">Play Guided Adventure</span> ✨
           </button>
         </div>
 
@@ -456,7 +456,13 @@
         </div>
         <div class="parent-content">
           <p class="age-badge">👶 For children aged 1 to 5 years</p>
-          
+
+          <div class="toddler-tips voice-tip">
+            <strong>🎙️ Your Voice Guidance · अपनी आवाज़ में निर्देश</strong>
+            <p>Record the "how to play" guidance for each game in your own voice. Your child then hears you instead of the device's synthesized voice.</p>
+            <button id="open-voice-modal-btn" class="voice-open-btn">🎙️ Record Voice Guidance · आवाज़ रिकॉर्ड करें</button>
+          </div>
+
           <p>
             In <strong>Srimad Bhagavatam (10.45.27–36)</strong>, Lord Sri Krishna and Balarama studied at Maharishi Sandipani's Gurukul in Avantika (Ujjain). Krishna is celebrated as the supreme <strong>Purna Avatara</strong> who expressed all <strong>16 Kalas (Shodasha Kalas)</strong> and mastered the <strong>64 Vidhyas (Chatushashti Kalas)</strong> in 64 days!
           </p>
@@ -517,6 +523,27 @@
         </div>
       </div>
     </div>
+    <!-- Grown-up Voice Guidance Recorder (opened from the gated Parent Guide) -->
+    <div id="voice-modal" class="overlay-modal hidden">
+      <div class="modal-card voice-modal-card">
+        <div class="modal-header">
+          <div class="modal-title-row">
+            <span class="modal-title-icon">🎙️</span>
+            <span class="modal-title-text" id="voice-modal-title">Your Voice Guidance</span>
+          </div>
+          <button class="modal-close-btn" id="close-voice-modal" aria-label="Close">✖</button>
+        </div>
+        <p class="voice-modal-desc" id="voice-modal-desc"></p>
+        <div class="voice-lang-row" id="voice-lang-row">
+          <button class="voice-lang-btn" data-lang="hi">🇮🇳 हिन्दी</button>
+          <button class="voice-lang-btn" data-lang="en">🌐 English</button>
+        </div>
+        <div class="voice-status-line" id="voice-status-line" role="status" aria-live="polite"></div>
+        <div class="voice-game-list" id="voice-game-list">
+          <!-- One row per game, filled in by app.js -->
+        </div>
+      </div>
+    </div>
     <!-- Interactive Animated Bala Lila Storyteller Modal -->
     <div id="story-modal" class="overlay-modal hidden">
       <div class="modal-card story-modal-card">
@@ -541,10 +568,10 @@
   </div>
 
   <!-- Scripts -->
-  <script src="audio.js?v=5.2"></script>
-  <script src="vedic-assets.js?v=5.2"></script>
-  <script src="games.js?v=5.2"></script>
-  <script src="app.js?v=5.2"></script>
+  <script src="audio.js?v=5.3"></script>
+  <script src="vedic-assets.js?v=5.3"></script>
+  <script src="games.js?v=5.3"></script>
+  <script src="app.js?v=5.3"></script>
 
 </body>
 </html>

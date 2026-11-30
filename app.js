@@ -52,7 +52,70 @@ GAME_CATALOG.forEach(function (entry) { GAME_CATALOG_BY_KEY[entry.key] = entry; 
 
 // Modals that close on Escape or a tap on the dimmed backdrop (the start and
 // screen-time-finished overlays are deliberately not dismissible this way).
-const DISMISSIBLE_MODAL_IDS = ['parent-gate-modal', 'timer-modal', 'parent-modal', 'rewards-modal', 'story-modal'];
+const DISMISSIBLE_MODAL_IDS = ['parent-gate-modal', 'timer-modal', 'voice-modal', 'parent-modal', 'rewards-modal', 'story-modal'];
+
+// ==========================================================================
+// VOICE GUIDANCE STORE — a grown-up's own recordings of each game's "how to
+// play" guidance, kept on this device only (IndexedDB), one per game and language.
+// ==========================================================================
+const VOICE_MAX_SECONDS = 30;
+// Optional pre-recorded voice pack shipped with the app (see voice/README.md).
+// voice/manifest.json maps "game:lang" to an audio file inside voice/.
+const VOICE_PACK_DIR = 'voice/';
+const VOICE_PACK_FILE = /^(hi|en)\/[a-z0-9_-]+\.(mp3|m4a|ogg|wav)$/;
+
+const VoiceoverStore = {
+  DB_NAME: 'bala_gopala_voice',
+  STORE: 'clips',
+  _db: null,
+
+  keyFor: function (gameKey, lang) {
+    return gameKey + ':' + lang;
+  },
+
+  open: function () {
+    if (this._db) return Promise.resolve(this._db);
+    const self = this;
+    return new Promise(function (resolve, reject) {
+      if (typeof indexedDB === 'undefined' || !indexedDB) { reject(new Error('no-indexeddb')); return; }
+      let req;
+      try {
+        req = indexedDB.open(self.DB_NAME, 1);
+      } catch (e) { reject(e); return; }
+      req.onupgradeneeded = function () {
+        if (!req.result.objectStoreNames.contains(self.STORE)) req.result.createObjectStore(self.STORE);
+      };
+      req.onsuccess = function () { self._db = req.result; resolve(self._db); };
+      req.onerror = function () { reject(req.error || new Error('indexeddb-open-failed')); };
+    });
+  },
+
+  _run: function (mode, work) {
+    const self = this;
+    return this.open().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction(self.STORE, mode);
+        const req = work(tx.objectStore(self.STORE));
+        tx.oncomplete = function () { resolve(req ? req.result : undefined); };
+        tx.onerror = function () { reject(tx.error || new Error('indexeddb-failed')); };
+        tx.onabort = function () { reject(tx.error || new Error('indexeddb-aborted')); };
+      });
+    });
+  },
+
+  keys: function () {
+    return this._run('readonly', function (store) { return store.getAllKeys(); });
+  },
+  get: function (key) {
+    return this._run('readonly', function (store) { return store.get(key); });
+  },
+  put: function (key, arrayBuffer) {
+    return this._run('readwrite', function (store) { return store.put(arrayBuffer, key); });
+  },
+  remove: function (key) {
+    return this._run('readwrite', function (store) { return store.delete(key); });
+  }
+};
 
 class ToddlerApp {
   constructor() {
@@ -89,6 +152,15 @@ class ToddlerApp {
 
     // Screen-time deadline (wall clock, so a backgrounded tab cannot stretch the session)
     this.timerDeadline = 0;
+
+    // Grown-up voice guidance: which recordings exist ("game:lang" -> true) and their audio once loaded
+    this.voiceClips = {};
+    // Pre-recorded voice pack shipped with the app ("game:lang" -> file URL)
+    this.voicePack = {};
+    this.voiceBuffers = {};
+    this.voiceLang = 'hi';
+    this.voiceRecording = null;
+    this.voiceStream = null;
 
     this.games = {
       bubbles: BubbleGame,
@@ -130,6 +202,7 @@ class ToddlerApp {
     this.bindSafetyGestures();
     this.bindModalDismissal();
     this.bindFullscreenState();
+    this.bindVoiceGuidance();
     this.registerServiceWorker();
     this.resetInactivityGuidanceTimer();
   }
@@ -366,6 +439,14 @@ class ToddlerApp {
     window.addEventListener('pointerdown', () => this.resetInactivityGuidanceTimer(), { passive: true });
     window.addEventListener('keydown', () => this.resetInactivityGuidanceTimer(), { passive: true });
 
+    // Once the child starts playing, the game's own spoken feedback may replace a recorded
+    // guide. Capture phase, so this runs before the game's handler for the very same tap.
+    const releaseVoicePriority = () => {
+      if (window.toddlerAudio && window.toddlerAudio.releaseVoiceClipPriority) window.toddlerAudio.releaseVoiceClipPriority();
+    };
+    window.addEventListener('pointerdown', releaseVoicePriority, { capture: true, passive: true });
+    window.addEventListener('keydown', releaseVoicePriority, { capture: true, passive: true });
+
     // 3. Language Toggle
     this.langToggleBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -404,6 +485,13 @@ class ToddlerApp {
       this.muteBtn.title = isMuted ? 'Unmute Sound' : 'Mute Sound';
       if (window.ToddlerPersistence) {
         window.ToddlerPersistence.set('audio_muted', isMuted);
+      }
+      // Muting stops the ambience and the Shanti drone: keep the controls honest,
+      // and bring the drone back when sound returns while Shanti mode is still on
+      if (isMuted) {
+        if (this.ambienceBtn) this.ambienceBtn.classList.remove('active');
+      } else if (this.isShantiMode) {
+        window.toddlerAudio.startTanpuraDrone();
       }
     });
 
@@ -524,7 +612,7 @@ class ToddlerApp {
       this.ambienceBtn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (window.toddlerAudio && typeof window.toddlerAudio.toggleNatureAmbience === 'function') {
-          const isOn = window.toddlerAudio.toggleNatureAmbience();
+          const isOn = window.toddlerAudio.toggleNatureAmbience() && !!window.toddlerAudio.isNatureAmbiencePlaying;
           this.ambienceBtn.classList.toggle('active', isOn);
           window.toddlerAudio.speak(isOn
             ? { hi: 'वृन्दावन के मधुर प्राकृत स्वर शुरू!', en: 'Vrindavan nature ambience on!' }
@@ -795,6 +883,7 @@ class ToddlerApp {
     setText('age-filter-all-label', lang === 'hi' ? '🌟 सभी' : '🌟 All');
     setText('free-play-label', lang === 'hi' ? `🎨 सभी ${count} खेल खोलें (Free Play)` : `🎨 Open Free Play (All ${count} Games)`);
     setText('journey-nav-label', lang === 'hi' ? 'दैनिक यात्रा' : 'Daily Journey');
+    setText('journey-card-start-label', lang === 'hi' ? 'दैनिक यात्रा शुरू करें' : 'Play Guided Adventure');
     setText('journey-card-desc', lang === 'hi' ? 'दैनिक लीला: १. आरती ➔ २. मोंटेसरी ➔ ३. संगीत ➔ ४. ध्यान' : 'Curated 4-Step Routine: Pranam ➔ Montessori ➔ Music ➔ Shanti');
 
     if (this.sidebarToggleBtn) {
@@ -836,19 +925,21 @@ class ToddlerApp {
     });
   }
 
-  startGame() {
+  startGame(firstGameKey) {
     window.toddlerAudio.ensureContext();
     window.toddlerAudio.playCelebration();
     this.startOverlay.classList.add('hidden');
 
-    setTimeout(() => {
-      window.toddlerAudio.speak({
-        hi: "जय श्री कृष्णा! बाल गोपाला के गुरुकुल में आपका स्वागत है! कोई भी बटन दबाएं!",
-        en: "Jai Shri Krishna! Welcome to Bala Gopala's Gurukul! Press any key or tap to play!"
-      });
-    }, 500);
+    if (!firstGameKey) {
+      setTimeout(() => {
+        window.toddlerAudio.speak({
+          hi: "जय श्री कृष्णा! बाल गोपाला के गुरुकुल में आपका स्वागत है! कोई भी बटन दबाएं!",
+          en: "Jai Shri Krishna! Welcome to Bala Gopala's Gurukul! Press any key or tap to play!"
+        });
+      }, 500);
+    }
 
-    const targetGame = this.getGameFromHash();
+    const targetGame = (firstGameKey && this.games[firstGameKey]) ? firstGameKey : this.getGameFromHash();
     this.switchGame(targetGame);
 
     // A limit chosen in an earlier session keeps applying until a parent changes it
@@ -1010,6 +1101,9 @@ class ToddlerApp {
       this.currentGame.stop();
     }
 
+    // A recorded guide belongs to the game being left
+    if (window.toddlerAudio && window.toddlerAudio.stopVoiceClip) window.toddlerAudio.stopVoiceClip();
+
     if (!this.isShantiMode && window.toddlerAudio) {
       window.toddlerAudio.stopTanpuraDrone(true);
     }
@@ -1134,11 +1228,13 @@ class ToddlerApp {
     this.isJourneyMode = true;
     this.journeyStepIndex = 0;
     this.closeSidebar();
-    if (this.startOverlay && !this.startOverlay.classList.contains('hidden')) {
-      this.startGame();
-    }
     const firstGame = this.journeySteps[0]; // 'aarti'
-    this.switchGame(firstGame);
+    if (this.startOverlay && !this.startOverlay.classList.contains('hidden')) {
+      // Opening straight into the journey: the first step is the game to load
+      this.startGame(firstGame);
+    } else {
+      this.switchGame(firstGame);
+    }
     this.updateJourneyUI();
 
     const lang = (window.toddlerAudio && window.toddlerAudio.currentLanguage) ? window.toddlerAudio.currentLanguage : 'hi';
@@ -1335,12 +1431,15 @@ class ToddlerApp {
     };
   }
 
-  // On-Demand & Interactive Voice Help Speaker
+  // On-Demand & Interactive Voice Help Speaker.
+  // A grown-up's own recording for this game and language is used when there is
+  // one; otherwise the device's synthesized voice reads the guidance.
   speakCurrentGameGuidance(isManualTap) {
     if (!this.gameGuidance) {
       this.initGameGuidance();
     }
-    const phrase = this.gameGuidance[this.currentGameKey];
+    const gameKey = this.currentGameKey;
+    const phrase = this.gameGuidance[gameKey];
     if (!phrase || !window.toddlerAudio) return;
 
     if (this.voiceHelpBtn) {
@@ -1358,14 +1457,344 @@ class ToddlerApp {
       }
     }
 
-    window.toddlerAudio.speak(phrase, () => {
+    const finished = () => {
       if (this.voiceHelpBtn) {
         this.voiceHelpBtn.classList.remove('is-speaking');
       }
       if (this.voiceHelpIcon) {
         this.voiceHelpIcon.textContent = '🗣️';
       }
+    };
+    const useSynthVoice = () => window.toddlerAudio.speak(phrase, finished);
+
+    const clipKey = VoiceoverStore.keyFor(gameKey, this.getLang());
+    if (!this.hasVoiceClip(clipKey) || typeof window.toddlerAudio.playVoiceClip !== 'function') {
+      useSynthVoice();
+      return;
+    }
+    this.loadVoiceClip(clipKey).then((buffer) => {
+      // The child may have moved to another game while the recording was being read
+      if (this.currentGameKey !== gameKey) { finished(); return; }
+      if (!buffer) { useSynthVoice(); return; }
+      window.toddlerAudio.playVoiceClip(buffer, (played) => {
+        if (played) finished();
+        else useSynthVoice();
+      }, { protect: !isManualTap });
     });
+  }
+
+  // ------------------------------------------------------------------------
+  // GROWN-UP VOICE GUIDANCE (record once, then every game speaks in your voice)
+  // ------------------------------------------------------------------------
+  // A grown-up's own recording wins; otherwise the shipped voice pack; otherwise none.
+  hasVoiceClip(clipKey) {
+    return !!(this.voiceClips[clipKey] || this.voicePack[clipKey]);
+  }
+
+  loadVoiceClip(clipKey) {
+    if (this.voiceBuffers[clipKey]) return Promise.resolve(this.voiceBuffers[clipKey]);
+    if (!this.voiceClips[clipKey]) return this.loadPackClip(clipKey);
+    return VoiceoverStore.get(clipKey).then((buffer) => {
+      if (buffer) this.voiceBuffers[clipKey] = buffer;
+      return buffer || this.loadPackClip(clipKey);
+    }).catch(() => this.loadPackClip(clipKey));
+  }
+
+  loadPackClip(clipKey) {
+    const url = this.voicePack[clipKey];
+    if (!url || typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch(url).then((response) => {
+      if (!response.ok) return null;
+      return response.arrayBuffer();
+    }).then((buffer) => {
+      if (!buffer || !buffer.byteLength) return null;
+      // Not kept in voiceBuffers: the service worker cache already holds the file,
+      // and a grown-up's later recording for this key must not be shadowed by it.
+      return buffer;
+    }).catch(() => null);
+  }
+
+  // Reads voice/manifest.json. An empty or missing pack simply leaves every
+  // game on the grown-up's recording or the synthesized voice.
+  loadVoicePack() {
+    if (typeof fetch !== 'function') return;
+    fetch(VOICE_PACK_DIR + 'manifest.json').then((response) => {
+      return response.ok ? response.json() : null;
+    }).then((manifest) => {
+      const clips = manifest && manifest.clips;
+      if (!clips || typeof clips !== 'object') return;
+      const known = {};
+      GAME_CATALOG.forEach((entry) => { known[entry.key] = true; });
+      const urls = [];
+      Object.keys(clips).forEach((clipKey) => {
+        const parts = clipKey.split(':');
+        const file = clips[clipKey];
+        if (parts.length !== 2 || !known[parts[0]] || (parts[1] !== 'hi' && parts[1] !== 'en')) return;
+        if (typeof file !== 'string' || !VOICE_PACK_FILE.test(file)) return;
+        this.voicePack[clipKey] = VOICE_PACK_DIR + file;
+        urls.push(this.voicePack[clipKey]);
+      });
+      if (this.voiceModal && !this.voiceModal.classList.contains('hidden')) this.renderVoiceModal();
+      // Fetch each clip once, quietly, so the service worker has it for offline play
+      const warmNext = () => {
+        const url = urls.shift();
+        if (!url) return;
+        fetch(url).then(warmNext, warmNext);
+      };
+      if (urls.length) setTimeout(warmNext, 4000);
+    }).catch(() => { /* no voice pack: nothing to do */ });
+  }
+
+  bindVoiceGuidance() {
+    this.voiceModal = document.getElementById('voice-modal');
+    this.voiceGameList = document.getElementById('voice-game-list');
+    this.voiceStatusLine = document.getElementById('voice-status-line');
+    const openBtn = document.getElementById('open-voice-modal-btn');
+    const closeBtn = document.getElementById('close-voice-modal');
+    const langRow = document.getElementById('voice-lang-row');
+
+    // Which recordings already exist on this device
+    VoiceoverStore.keys().then((keys) => {
+      (keys || []).forEach((key) => { this.voiceClips[key] = true; });
+    }).catch(() => { /* private mode or no IndexedDB: the synthesized voice is used */ });
+    this.loadVoicePack();
+
+    if (!this.voiceModal || !this.voiceGameList) return;
+
+    if (openBtn) {
+      // The button lives inside the Parent Guide, which is already behind the grown-up gate
+      openBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.parentModal.classList.add('hidden');
+        this.openVoiceModal();
+      });
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.closeModal(this.voiceModal);
+      });
+    }
+    if (langRow) {
+      langRow.addEventListener('pointerdown', (e) => {
+        const btn = e.target.closest('.voice-lang-btn');
+        if (!btn) return;
+        e.preventDefault();
+        if (this.voiceRecording) return;
+        this.voiceLang = btn.dataset.lang === 'en' ? 'en' : 'hi';
+        this.renderVoiceModal();
+      });
+    }
+
+    this.voiceGameList.addEventListener('pointerdown', (e) => {
+      const btn = e.target.closest('.voice-act-btn');
+      if (!btn || btn.disabled) return;
+      e.preventDefault();
+      const gameKey = btn.dataset.game;
+      if (btn.dataset.act === 'record') this.toggleVoiceRecording(gameKey);
+      else if (btn.dataset.act === 'play') this.playVoiceRecording(gameKey);
+      else if (btn.dataset.act === 'delete') this.deleteVoiceRecording(gameKey);
+    });
+  }
+
+  openVoiceModal() {
+    if (!this.voiceModal) return;
+    this.voiceLang = this.getLang();
+    if (window.toddlerAudio) window.toddlerAudio.stopSpeech();
+    this.setVoiceStatus('');
+    this.renderVoiceModal();
+    this.voiceModal.classList.remove('hidden');
+  }
+
+  // Leaving the dialog ends any recording in progress and lets go of the microphone
+  closeVoiceSession() {
+    if (this.voiceRecording) this.finishVoiceRecording(false);
+    if (this.voiceStream) {
+      try { this.voiceStream.getTracks().forEach((track) => track.stop()); } catch (e) {}
+      this.voiceStream = null;
+    }
+    if (window.toddlerAudio && window.toddlerAudio.stopVoiceClip) window.toddlerAudio.stopVoiceClip();
+  }
+
+  setVoiceStatus(text, isError) {
+    if (!this.voiceStatusLine) return;
+    this.voiceStatusLine.textContent = text || '';
+    this.voiceStatusLine.classList.toggle('is-error', !!isError);
+  }
+
+  voiceText(key) {
+    const ui = this.getLang();
+    const texts = {
+      title: { hi: 'अपनी आवाज़ में निर्देश', en: 'Your Voice Guidance' },
+      desc: {
+        hi: 'हर खेल के निर्देश अपनी आवाज़ में रिकॉर्ड करें। 🎙️ दबाकर नीचे लिखी पंक्ति (या अपने शब्द) बोलें, फिर ⏹ दबाएं। रिकॉर्डिंग केवल इसी डिवाइस पर रहती है।',
+        en: 'Record each game\'s guidance in your own voice. Press 🎙️, read the line shown (or say it your own way), then press ⏹. Recordings stay on this device only.'
+      },
+      record: { hi: 'रिकॉर्ड', en: 'Record' },
+      rerecord: { hi: 'फिर से', en: 'Re-record' },
+      stop: { hi: 'रोकें', en: 'Stop' },
+      play: { hi: 'सुनें', en: 'Play' },
+      remove: { hi: 'हटाएं', en: 'Delete' },
+      yours: { hi: '✅ आपकी आवाज़', en: '✅ Your voice' },
+      synth: { hi: '🤖 मशीन की आवाज़', en: '🤖 Device voice' },
+      pack: { hi: '🎧 रिकॉर्ड की हुई आवाज़', en: '🎧 Included voice' },
+      saved: { hi: 'रिकॉर्डिंग सुरक्षित हुई!', en: 'Recording saved!' },
+      removed: { hi: 'रिकॉर्डिंग हटाई गई।', en: 'Recording deleted.' },
+      recording: { hi: 'रिकॉर्डिंग चल रही है… बोलिए!', en: 'Recording… speak now!' },
+      tooShort: { hi: 'कुछ सुनाई नहीं दिया। कृपया फिर से रिकॉर्ड करें।', en: 'Nothing was captured. Please record again.' },
+      noMic: { hi: 'इस ब्राउज़र में माइक्रोफ़ोन उपलब्ध नहीं है। रिकॉर्डिंग के लिए HTTPS या localhost पर खोलें।', en: 'The microphone is not available here. Recording needs HTTPS or localhost.' },
+      denied: { hi: 'माइक्रोफ़ोन की अनुमति नहीं मिली। ब्राउज़र सेटिंग में अनुमति दें।', en: 'Microphone permission was not given. Please allow it in the browser settings.' },
+      saveFailed: { hi: 'रिकॉर्डिंग सुरक्षित नहीं हो सकी।', en: 'The recording could not be saved.' },
+      muted: { hi: 'आवाज़ बंद है। सुनने के लिए 🔊 चालू करें।', en: 'Sound is muted. Unmute 🔊 to listen.' },
+      playFailed: { hi: 'यह रिकॉर्डिंग चल नहीं सकी। कृपया फिर से रिकॉर्ड करें।', en: 'This recording could not be played. Please record it again.' }
+    };
+    const entry = texts[key];
+    return entry ? (entry[ui] || entry.en) : '';
+  }
+
+  renderVoiceModal() {
+    if (!this.voiceGameList) return;
+    if (!this.gameGuidance) this.initGameGuidance();
+    const ui = this.getLang();
+    const recLang = this.voiceLang;
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setText('voice-modal-title', this.voiceText('title'));
+    setText('voice-modal-desc', this.voiceText('desc'));
+    document.querySelectorAll('#voice-lang-row .voice-lang-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lang === recLang);
+    });
+
+    const recordingGame = this.voiceRecording ? this.voiceRecording.gameKey : null;
+    this.voiceGameList.innerHTML = GAME_CATALOG.map((entry) => {
+      const rowKey = VoiceoverStore.keyFor(entry.key, recLang);
+      const has = !!this.voiceClips[rowKey];
+      const hasPack = !has && !!this.voicePack[rowKey];
+      const isRec = recordingGame === entry.key;
+      const busyElsewhere = !!recordingGame && !isRec;
+      const script = this.gameGuidance[entry.key] ? (this.gameGuidance[entry.key][recLang] || this.gameGuidance[entry.key].en) : '';
+      return `
+        <div class="voice-row ${(has || hasPack) ? 'has-clip' : ''} ${isRec ? 'is-recording' : ''}" data-game="${entry.key}">
+          <div class="voice-row-head">
+            <span class="voice-row-icon">${entry.icon}</span>
+            <span class="voice-row-name">${entry.name[ui] || entry.name.en}</span>
+            <span class="voice-row-chip">${has ? this.voiceText('yours') : this.voiceText(hasPack ? 'pack' : 'synth')}</span>
+          </div>
+          <p class="voice-row-script" lang="${recLang}">${script}</p>
+          <div class="voice-row-actions">
+            <button class="voice-act-btn voice-rec-btn" data-act="record" data-game="${entry.key}" ${busyElsewhere ? 'disabled' : ''}>
+              ${isRec ? '⏹ ' + this.voiceText('stop') + ' <span class="voice-rec-time">0:00</span>' : '🎙️ ' + (has ? this.voiceText('rerecord') : this.voiceText('record'))}
+            </button>
+            <button class="voice-act-btn" data-act="play" data-game="${entry.key}" ${((!has && !hasPack) || recordingGame) ? 'disabled' : ''}>▶ ${this.voiceText('play')}</button>
+            <button class="voice-act-btn voice-del-btn" data-act="delete" data-game="${entry.key}" ${(!has || recordingGame) ? 'disabled' : ''}>🗑 ${this.voiceText('remove')}</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  toggleVoiceRecording(gameKey) {
+    if (this.voiceRecording) {
+      if (this.voiceRecording.gameKey === gameKey) this.finishVoiceRecording(true);
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder === 'undefined') {
+      this.setVoiceStatus(this.voiceText('noMic'), true);
+      return;
+    }
+    // Nothing of ours should be audible in the recording
+    if (window.toddlerAudio) {
+      window.toddlerAudio.stopSpeech();
+      window.toddlerAudio.stopAarti();
+    }
+    const ready = this.voiceStream ? Promise.resolve(this.voiceStream) : navigator.mediaDevices.getUserMedia({ audio: true });
+    ready.then((stream) => {
+      this.voiceStream = stream;
+      // The dialog may have been closed while the permission prompt was open
+      if (!this.voiceModal || this.voiceModal.classList.contains('hidden')) { this.closeVoiceSession(); return; }
+      if (this.voiceRecording) return;
+      const recorder = new MediaRecorder(stream);
+      const session = { gameKey: gameKey, lang: this.voiceLang, recorder: recorder, chunks: [], startedAt: Date.now(), keep: true, ticker: null, limit: null };
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) session.chunks.push(ev.data); };
+      recorder.onstop = () => this.saveVoiceRecording(session);
+      this.voiceRecording = session;
+      recorder.start();
+      this.setVoiceStatus(this.voiceText('recording'));
+      this.renderVoiceModal();
+      session.ticker = setInterval(() => {
+        const secs = Math.floor((Date.now() - session.startedAt) / 1000);
+        const el = this.voiceGameList.querySelector('.voice-rec-time');
+        if (el) el.textContent = '0:' + (secs < 10 ? '0' : '') + secs;
+      }, 250);
+      session.limit = setTimeout(() => this.finishVoiceRecording(true), VOICE_MAX_SECONDS * 1000);
+    }).catch((err) => {
+      const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.name === 'PermissionDeniedError');
+      this.setVoiceStatus(this.voiceText(denied ? 'denied' : 'noMic'), true);
+    });
+  }
+
+  finishVoiceRecording(keep) {
+    const session = this.voiceRecording;
+    if (!session) return;
+    this.voiceRecording = null;
+    session.keep = !!keep;
+    clearInterval(session.ticker);
+    clearTimeout(session.limit);
+    try {
+      if (session.recorder.state !== 'inactive') session.recorder.stop();
+    } catch (e) {}
+    if (!keep) this.setVoiceStatus('');
+    this.renderVoiceModal();
+  }
+
+  saveVoiceRecording(session) {
+    if (!session.keep) return;
+    const blob = new Blob(session.chunks, { type: session.recorder.mimeType || 'audio/webm' });
+    if (!blob.size) {
+      this.setVoiceStatus(this.voiceText('tooShort'), true);
+      return;
+    }
+    const clipKey = VoiceoverStore.keyFor(session.gameKey, session.lang);
+    const reader = new FileReader();
+    reader.onerror = () => this.setVoiceStatus(this.voiceText('saveFailed'), true);
+    reader.onload = () => {
+      const buffer = reader.result;
+      VoiceoverStore.put(clipKey, buffer).then(() => {
+        this.voiceClips[clipKey] = true;
+        this.voiceBuffers[clipKey] = buffer;
+        this.setVoiceStatus(this.voiceText('saved'));
+        this.renderVoiceModal();
+      }).catch(() => this.setVoiceStatus(this.voiceText('saveFailed'), true));
+    };
+    reader.readAsArrayBuffer(blob);
+  }
+
+  playVoiceRecording(gameKey) {
+    if (this.voiceRecording || !window.toddlerAudio) return;
+    if (window.toddlerAudio.isMuted) {
+      this.setVoiceStatus(this.voiceText('muted'), true);
+      return;
+    }
+    const clipKey = VoiceoverStore.keyFor(gameKey, this.voiceLang);
+    this.setVoiceStatus('');
+    this.loadVoiceClip(clipKey).then((buffer) => {
+      if (!buffer) { this.setVoiceStatus(this.voiceText('playFailed'), true); return; }
+      window.toddlerAudio.ensureContext();
+      window.toddlerAudio.playVoiceClip(buffer, (played) => {
+        if (!played) this.setVoiceStatus(this.voiceText('playFailed'), true);
+      });
+    });
+  }
+
+  deleteVoiceRecording(gameKey) {
+    if (this.voiceRecording) return;
+    const clipKey = VoiceoverStore.keyFor(gameKey, this.voiceLang);
+    if (window.toddlerAudio && window.toddlerAudio.stopVoiceClip) window.toddlerAudio.stopVoiceClip();
+    VoiceoverStore.remove(clipKey).then(() => {
+      delete this.voiceClips[clipKey];
+      delete this.voiceBuffers[clipKey];
+      this.setVoiceStatus(this.voiceText('removed'));
+      this.renderVoiceModal();
+    }).catch(() => this.setVoiceStatus(this.voiceText('saveFailed'), true));
   }
 
   openRewardsModal() {
@@ -1581,6 +2010,7 @@ class ToddlerApp {
     if (!modal || modal.classList.contains('hidden')) return;
     modal.classList.add('hidden');
     if (modal === this.parentGateModal) this.gatePendingAction = null;
+    if (modal === this.voiceModal) this.closeVoiceSession();
     if (modal === this.storyModal && window.toddlerAudio && window.toddlerAudio.stopSpeech) {
       window.toddlerAudio.stopSpeech();
     }
@@ -1636,5 +2066,5 @@ if (typeof window !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { ToddlerApp, ToddlerInputFilter, GAME_CATALOG };
+  module.exports = { ToddlerApp, ToddlerInputFilter, GAME_CATALOG, VoiceoverStore, VOICE_PACK_FILE };
 }

@@ -28,12 +28,13 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg'
 };
 
 // Project files that live beside the app but must never be served.
-const PRIVATE_FILES = ['server.js', 'test.js', 'package.json', 'package-lock.json'];
+const PRIVATE_FILES = ['server.js', 'test.js', 'voice-pack.js', 'package.json', 'package-lock.json'];
 const COMPRESSIBLE = ['.html', '.css', '.js', '.json', '.webmanifest', '.svg'];
 
 const CONTENT_SECURITY_POLICY = [
@@ -57,7 +58,7 @@ const SECURITY_HEADERS = {
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': CONTENT_SECURITY_POLICY,
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()',
   'Cross-Origin-Opener-Policy': 'same-origin'
 };
 

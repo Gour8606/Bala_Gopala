@@ -2132,19 +2132,27 @@ class ToddlerAudio {
     }
 
     if (this.tanpuraOscs) {
+      // On a gentle stop the strings keep sounding until the fade-out has finished (no click)
+      const stopAt = (!immediate && this.ctx) ? this.ctx.currentTime + 0.2 : 0;
       this.tanpuraOscs.forEach(o => {
         try {
-          o.stop();
-          o.disconnect();
+          if (stopAt) {
+            o.stop(stopAt);
+          } else {
+            o.stop();
+            o.disconnect();
+          }
         } catch (e) {}
       });
       this.tanpuraOscs = null;
     }
+    this.tanpuraGain = null;
     this.isTanpuraPlaying = false;
   }
 
   // Emergency Panic Stop (All continuous drones, oscillators & speech)
   stopAllSounds() {
+    this.stopVoiceClip();
     this.stopAarti();
     this.stopNatureAmbience();
     this.stopTanpuraDrone(true);
@@ -2197,8 +2205,96 @@ class ToddlerAudio {
     return searchPool[0] || pool[0];
   }
 
+  // Recorded voice guidance (a grown-up's own voice). The recording is decoded and
+  // played through the same limiter as every other sound. onComplete(true) means it
+  // played (or was stopped); onComplete(false) means it could not be played at all,
+  // so the caller can fall back to the synthesized voice.
+  //   options.protect: the game's own automatic opening prompts must not cut it off;
+  //   the protection ends as soon as the child touches the screen or a key.
+  playVoiceClip(arrayBuffer, onComplete, options) {
+    var self = this;
+    var done = function(played) { if (typeof onComplete === 'function') onComplete(played); };
+    if (this.isMuted || !this.ctx || !arrayBuffer) { done(false); return; }
+    this.ensureContext();
+    this.stopVoiceClip();
+
+    // Recorded and synthesized voices never talk over each other
+    this._speechSeq = (this._speechSeq || 0) + 1;
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+
+    this._voiceClipSeq = (this._voiceClipSeq || 0) + 1;
+    var token = this._voiceClipSeq;
+    var clip = { source: null, onComplete: onComplete, finished: false };
+    this._voiceClip = clip;
+    this._voiceClipProtected = !!(options && options.protect);
+
+    var fail = function() {
+      if (self._voiceClip === clip) { self._voiceClip = null; self._voiceClipProtected = false; }
+      if (!clip.finished) { clip.finished = true; done(false); }
+    };
+    var start = function(buffer) {
+      if (token !== self._voiceClipSeq || self.isMuted || clip.finished) return;
+      try {
+        var source = self.ctx.createBufferSource();
+        var gain = self.ctx.createGain();
+        source.buffer = buffer;
+        gain.gain.setValueAtTime(1.0, self.ctx.currentTime);
+        source.connect(gain);
+        gain.connect(self.getDestination());
+        source.onended = function() {
+          if (self._voiceClip === clip) { self._voiceClip = null; self._voiceClipProtected = false; }
+          if (!clip.finished) { clip.finished = true; done(true); }
+        };
+        clip.source = source;
+        source.start();
+      } catch (e) {
+        fail();
+      }
+    };
+
+    try {
+      // decodeAudioData detaches the buffer it is given, so it gets a copy
+      var pending = this.ctx.decodeAudioData(arrayBuffer.slice(0), start, fail);
+      if (pending && typeof pending.catch === 'function') pending.catch(function() {});
+    } catch (e) {
+      fail();
+    }
+  }
+
+  isVoiceClipPlaying() {
+    return !!this._voiceClip;
+  }
+
+  stopVoiceClip() {
+    var clip = this._voiceClip;
+    this._voiceClipSeq = (this._voiceClipSeq || 0) + 1;
+    this._voiceClip = null;
+    this._voiceClipProtected = false;
+    if (!clip) return;
+    if (clip.source) {
+      try { clip.source.onended = null; clip.source.stop(); } catch (e) {}
+    }
+    if (!clip.finished) {
+      clip.finished = true;
+      if (typeof clip.onComplete === 'function') clip.onComplete(true);
+    }
+  }
+
+  // The child has started playing: from now on the next spoken line may replace the recording
+  releaseVoiceClipPriority() {
+    this._voiceClipProtected = false;
+  }
+
   // 18. Bilingual Speech Synthesizer (Natural, Clear, Crystal-Sharp Voice-Over)
   speak(textObject, onComplete) {
+    if (this._voiceClip) {
+      if (this._voiceClipProtected) {
+        // A grown-up's recorded guidance is playing and the child has not touched anything yet
+        if (typeof onComplete === 'function') onComplete();
+        return;
+      }
+      this.stopVoiceClip();
+    }
     this._speechSeq = (this._speechSeq || 0) + 1;
     var seq = this._speechSeq;
 
@@ -2398,36 +2494,143 @@ class ToddlerAudio {
     osc2.stop(now + dur + 0.04);
   }
 
-  // 20. Rhythmic Temple Aarti — "Aarti Kunj Bihari Ki"
-  // Combines continuous Kaharwa Taal (Mridangam + Manjira beat), Harmonium melody,
-  // and smooth couplet voice-over so it feels musical and soothing for kids
-  chantAarti(onLineCallback, onCompleteCallback, onBeatCallback) {
-    if (this.isMuted) return;
+  // 20. Rhythmic Temple Aartis
+  // Each aarti is a 32-beat harmonium melody (two 16-beat phrases, written in sargam)
+  // and its couplets. The melodies are simple children's arrangements of the
+  // traditional tunes; the words are the traditional ones.
+  //   Sargam: S R G M P D N = middle octave, lower-case n d = the octave below, S' R' = the octave above
+  getAartiLibrary() {
+    if (this._aartiLibrary) return this._aartiLibrary;
+    var NOTE = { d: 220.00, n: 246.94, S: 261.63, R: 293.66, G: 329.63, M: 349.23, P: 392.00, D: 440.00, N: 493.88, "S'": 523.25, "R'": 587.33 };
+    var sargam = function(text) {
+      return text.split(/\s+/).filter(function(tok) { return tok && tok !== '|'; }).map(function(tok) { return NOTE[tok] || NOTE.S; });
+    };
+    var jagdishTune = sargam("S S R G | G R G M | G R S S | R R G R | G G M P | P M G M | G R S R | S S S S");
+    this._aartiLibrary = [
+      {
+        id: 'kunj_bihari',
+        icon: '🦚',
+        title: { hi: 'आरती कुंजबिहारी की', en: 'Aarti Kunj Bihari Ki' },
+        short: { hi: 'कुंजबिहारी', en: 'Kunj Bihari' },
+        deity: { hi: 'श्री कृष्ण', en: 'Shri Krishna' },
+        beatMs: 420,
+        melody: sargam("S R G G | P G R S | R G P D | P G R S | P P D S' | D P G P | G P D P | G R S S"),
+        couplets: [
+          'आरती कुंजबिहारी की, श्री गिरिधर कृष्ण मुरारी की',
+          'गले में बैजन्ती माला, बजावे मुरली मधुर बाला',
+          'श्रवण में कुण्डल झलकाला, नन्द के आनन्द नन्दलाला',
+          'गगन सम अंग कान्ति काली, राधिका चमक रही आली',
+          'लतन में ठाढ़े बनमाली, भ्रमर सी अलक कस्तूरी तिलक',
+          'चन्द्र सी झलक, ललित छवि श्यामा प्यारी की, आरती कुंजबिहारी की'
+        ]
+      },
+      {
+        id: 'jagdish',
+        icon: '🪔',
+        title: { hi: 'ॐ जय जगदीश हरे', en: 'Om Jai Jagdish Hare' },
+        short: { hi: 'जगदीश', en: 'Jagdish' },
+        deity: { hi: 'श्री विष्णु', en: 'Shri Vishnu' },
+        beatMs: 460,
+        melody: jagdishTune,
+        couplets: [
+          'ॐ जय जगदीश हरे, स्वामी जय जगदीश हरे',
+          'भक्त जनों के संकट, क्षण में दूर करे',
+          'जो ध्यावे फल पावे, दुःख बिनसे मन का',
+          'सुख सम्पत्ति घर आवे, कष्ट मिटे तन का',
+          'मात पिता तुम मेरे, शरण गहूँ किसकी',
+          'तुम बिन और न दूजा, आस करूँ जिसकी'
+        ]
+      },
+      {
+        id: 'ganesh',
+        icon: '🐘',
+        title: { hi: 'जय गणेश देवा', en: 'Jai Ganesh Deva' },
+        short: { hi: 'गणेश', en: 'Ganesh' },
+        deity: { hi: 'श्री गणेश', en: 'Shri Ganesh' },
+        beatMs: 400,
+        melody: sargam("S R G G | G G R G | M G R S | R G R S | G G P P | P P D P | M G R G | R S S S"),
+        couplets: [
+          'जय गणेश जय गणेश जय गणेश देवा',
+          'माता जाकी पार्वती, पिता महादेवा',
+          'एकदन्त दयावन्त, चार भुजाधारी',
+          'माथे सिन्दूर सोहे, मूसे की सवारी',
+          'पान चढ़े फूल चढ़े, और चढ़े मेवा',
+          'लड्डुअन का भोग लगे, सन्त करें सेवा'
+        ]
+      },
+      {
+        id: 'lakshmi',
+        icon: '🪷',
+        title: { hi: 'ॐ जय लक्ष्मी माता', en: 'Om Jai Lakshmi Mata' },
+        short: { hi: 'लक्ष्मी', en: 'Lakshmi' },
+        deity: { hi: 'माँ लक्ष्मी', en: 'Maa Lakshmi' },
+        beatMs: 460,
+        melody: jagdishTune,
+        couplets: [
+          'ॐ जय लक्ष्मी माता, मैया जय लक्ष्मी माता',
+          'तुमको निशदिन सेवत, हरि विष्णु विधाता',
+          'उमा रमा ब्रह्माणी, तुम ही जग माता',
+          'सूर्य चन्द्रमा ध्यावत, नारद ऋषि गाता'
+        ]
+      },
+      {
+        id: 'shiv',
+        icon: '🔱',
+        title: { hi: 'ॐ जय शिव ओंकारा', en: 'Om Jai Shiv Omkara' },
+        short: { hi: 'शिव', en: 'Shiva' },
+        deity: { hi: 'श्री शिव', en: 'Shri Shiva' },
+        beatMs: 450,
+        melody: sargam("S S G G | R G M G | R R S n | S R S S | G G P P | D P M G | R G M G | R S S S"),
+        couplets: [
+          'ॐ जय शिव ओंकारा, स्वामी जय शिव ओंकारा',
+          'ब्रह्मा विष्णु सदाशिव, अर्द्धांगी धारा',
+          'एकानन चतुरानन, पंचानन राजे',
+          'हंसासन गरुड़ासन, वृषवाहन साजे'
+        ]
+      },
+      {
+        id: 'govind',
+        icon: '🪈',
+        title: { hi: 'श्री कृष्ण गोविन्द हरे मुरारी', en: 'Shri Krishna Govind Hare Murari' },
+        short: { hi: 'गोविन्द', en: 'Govind' },
+        deity: { hi: 'श्री कृष्ण', en: 'Shri Krishna' },
+        beatMs: 440,
+        melody: sargam("S S R G | R S n S | R R G M | G R S S | G G M P | M G R G | R G R S | n S S S"),
+        couplets: [
+          'श्री कृष्ण गोविन्द हरे मुरारी',
+          'हे नाथ नारायण वासुदेवा',
+          'पितु मात स्वामी सखा हमारे',
+          'हे नाथ नारायण वासुदेवा'
+        ]
+      }
+    ];
+    return this._aartiLibrary;
+  }
+
+  getAarti(aartiId) {
+    var lib = this.getAartiLibrary();
+    for (var i = 0; i < lib.length; i++) {
+      if (lib[i].id === aartiId) return lib[i];
+    }
+    return lib[0];
+  }
+
+  // Plays the chosen aarti: continuous Kaharwa Taal (Mridangam + Manjira beat),
+  // Harmonium melody with a Bansuri highlight, and the couplets shown in time
+  chantAarti(onLineCallback, onCompleteCallback, onBeatCallback, aartiId) {
+    if (this.isMuted) {
+      // Nothing will play, so tell the caller straight away instead of leaving its "Stop" button stuck
+      if (typeof onCompleteCallback === 'function') onCompleteCallback();
+      return;
+    }
     var self = this;
     this.stopAarti();
     this.ensureContext();
     this._aartiActive = true;
 
-    // 16-beat rhythmic Harmonium melody of "Aarti Kunj Bihari Ki, Shri Giridhar Krishna Murari Ki"
-    var melody = [
-      261.63, 293.66, 329.63, 329.63, // Aa-ra-ti Kun-ja
-      392.00, 329.63, 293.66, 261.63, // Bi-ha-ri ki
-      293.66, 329.63, 392.00, 440.00, // Shri Gi-ri-dhar Krish-na
-      392.00, 329.63, 293.66, 261.63, // Mu-ra-ri ki
-      392.00, 392.00, 440.00, 523.25, // Ga-le mein Bai-jan-ti
-      440.00, 392.00, 329.63, 392.00, // Maa-la...
-      329.63, 392.00, 440.00, 392.00, // Ba-jaa-ve Mu-ra-li
-      329.63, 293.66, 261.63, 261.63  // Ma-dhur Baa-la
-    ];
-
-    var couplets = [
-      'आरती कुंजबिहारी की, श्री गिरिधर कृष्ण मुरारी की',
-      'गले में बैजन्ती माला, बजावे मुरली मधुर बाला',
-      'श्रवण में कुण्डल झलकाला, नन्द के आनन्द नन्दलाला',
-      'गगन सम अंग कान्ति काली, राधिका चमक रही आली',
-      'लतन में ठाढ़े बनमाली, भ्रमर सी अलक कस्तूरी तिलक',
-      'चन्द्र सी झलक, ललित छवि श्यामा प्यारी की, आरती कुंजबिहारी की'
-    ];
+    var aarti = this.getAarti(aartiId);
+    var melody = aarti.melody;
+    var couplets = aarti.couplets;
 
     // Pure instrumental temple ensemble: Harmonium + Bansuri + Kaharwa Taal
     // Lyrics advance in exact musical sync every 16 beats (no robotic TTS over the music)
@@ -2475,12 +2678,12 @@ class ToddlerAudio {
       // Kaharwa Taal percussion pattern: Dha (bass) - Manjira - Ta (treble) - Manjira
       if (barBeat === 0 && typeof self.playMridangaDha === 'function') {
         self.playMridangaDha();
-      } else if (barBeat === 1 && typeof self.playManjiraClink === 'function') {
-        self.playManjiraClink();
+      } else if (barBeat === 1 && typeof self.playManjira === 'function') {
+        self.playManjira();
       } else if (barBeat === 2 && typeof self.playMridangaTa === 'function') {
         self.playMridangaTa();
-      } else if (barBeat === 3 && typeof self.playManjiraClink === 'function') {
-        self.playManjiraClink();
+      } else if (barBeat === 3 && typeof self.playManjira === 'function') {
+        self.playManjira();
       }
 
       if (typeof onBeatCallback === 'function') {
@@ -2488,11 +2691,12 @@ class ToddlerAudio {
       }
 
       beatStep++;
-    }, 420);
+    }, aarti.beatMs || 420);
   }
 
   // Silence any speech in progress (and drop its pending completion callback)
   stopSpeech() {
+    this.stopVoiceClip();
     this._speechSeq = (this._speechSeq || 0) + 1;
     try {
       if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();

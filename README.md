@@ -27,6 +27,13 @@ A culturally authentic, infant-safe, zero-dependency progressive web application
 
 ---
 
+### 🎙️ Guidance in Your Own Voice
+- In the Parent Guide (behind the grown-up gate), **Record Voice Guidance** lets a parent record each game's "how to play" line in Hindi and/or English (up to 30 seconds each).
+- A recorded game speaks in the parent's voice; any game without a recording keeps using the device's synthesized voice.
+- **Shipping a voice pack:** human recordings can also be bundled with the app. Put one file per game in `voice/hi/` and `voice/en/` (the lines to read are in `voice/SCRIPT.md`), run `npm run voice-pack`, and every device plays them. Order of preference: the parent's own recording, then the bundled pack, then the synthesized voice. See `voice/README.md`.
+- Recordings stay on the device (IndexedDB), play through the same hearing-safety limiter as every other sound, and can be replayed or deleted at any time.
+- The microphone needs a secure page: `https://` or `http://localhost`. It is not available over plain `http://` on the home Wi-Fi address.
+
 ## 🎮 The 22 Gurukul Games
 
 The first seven are described in detail; the full library follows.
@@ -47,6 +54,7 @@ The first seven are described in detail; the full library follows.
    - Magic Bhajan Helper with 3 beloved melodies: *Achyutam Keshavam*, *Hare Krishna Mahamantra*, and *Govinda Gopala*, featuring visual glowing key guide auras.
 4. **🪔 Sandhya Aarti (*Gita Vidhya 1 & Jyoti Kala*)**:
    - 360° interactive brass Aarti Thali with dynamic flickering diya flame and rhythmic bell cadence.
+   - Six aartis to choose from (Kunj Bihari, Om Jai Jagdish Hare, Jai Ganesh Deva, Om Jai Lakshmi Mata, Om Jai Shiv Omkara, Shri Krishna Govind): procedural harmonium, bansuri and taal, with the couplets shown in time. The melodies are simplified children's arrangements.
    - Interactive smoldering Agarbatti (Incense Stick) with fragrant swirling smoke puffs.
    - 4-Flower Altar Showering: Rose petals, Marigolds, Sacred Tulsi leaves, and Mogra/Jasmine petals.
 5. **🪷 Pushparchana & Shape Match (*Pushpastarana - Vidhyas 7 & 8*)**:
