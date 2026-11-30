@@ -44,7 +44,10 @@ const GAME_CATALOG = [
   { key: 'ritu', icon: '🌦️', name: { hi: 'ऋतु चक्र', en: 'Ritu-Chakra' }, sub: { hi: 'भारत की ६ पावन ऋतुएँ', en: 'Waldorf 6 Vedic Seasons' }, hint: { hi: 'कोई ऋतु छुओ और सुनो! 🌦️', en: 'Tap a season to hear it! 🌦️' } },
   { key: 'kolam', icon: '💠', name: { hi: 'दिव्य कोलम', en: 'Divya Kolam' }, sub: { hi: 'चार दिशा दर्पण रंगोली', en: 'Reggio 4-Way Mirror Symmetry' }, hint: { hi: 'बिन्दु छूकर कोलम बनाओ! 💠', en: 'Tap the dots to draw a kolam! 💠' } },
   { key: 'sanskara', icon: '💖', name: { hi: 'दिव्य संस्कार', en: 'Sanskara' }, sub: { hi: 'दया, अहिंसा व बाँटना', en: 'Kindness, Ahimsa & Sharing' }, hint: { hi: 'प्यार भरा काम चुनो! 💖', en: 'Choose the kind action! 💖' } },
-  { key: 'mandir', icon: '🛕', name: { hi: 'मन्दिर शिल्प', en: 'Mandir Builder' }, sub: { hi: 'आकार जोड़कर मन्दिर बनाओ', en: 'Froebel Shapes & Architecture' }, hint: { hi: 'आकार जोड़कर मन्दिर बनाओ! 🛕', en: 'Stack shapes to build the temple! 🛕' } }
+  { key: 'mandir', icon: '🛕', name: { hi: 'मन्दिर शिल्प', en: 'Mandir Builder' }, sub: { hi: 'आकार जोड़कर मन्दिर बनाओ', en: 'Froebel Shapes & Architecture' }, hint: { hi: 'आकार जोड़कर मन्दिर बनाओ! 🛕', en: 'Stack shapes to build the temple! 🛕' } },
+  { key: 'ginti', icon: '🥭', name: { hi: 'फल गिनती', en: 'Phal Ginti' }, sub: { hi: 'फल गिनो, अंक चुनो (१-९)', en: 'Count Fruits & Pick the Number' }, hint: { hi: 'हर फल को छूकर गिनो! 🥭', en: 'Tap each fruit to count! 🥭' } },
+  { key: 'chhaya', icon: '🌗', name: { hi: 'छाया खेल', en: 'Chhaya Khel' }, sub: { hi: 'यह किसकी छाया है?', en: 'Whose Shadow Is This?' }, hint: { hi: 'छाया का आकार देखो और मित्र चुनो! 🌗', en: 'Look at the shadow and pick the friend! 🌗' } },
+  { key: 'smriti', icon: '🎴', name: { hi: 'स्मृति जोड़ी', en: 'Smriti Jodi' }, sub: { hi: 'एक जैसे पत्तों की जोड़ी', en: 'Memory Matching Pairs' }, hint: { hi: 'दो पत्ते पलटो और जोड़ी ढूँढो! 🎴', en: 'Turn two cards and find the pair! 🎴' } }
 ];
 
 const GAME_CATALOG_BY_KEY = {};
@@ -184,7 +187,10 @@ class ToddlerApp {
       ritu: RituChakraGame,
       kolam: KolamSymmetryGame,
       sanskara: SanskaraValuesGame,
-      mandir: MandirBuilderGame
+      mandir: MandirBuilderGame,
+      ginti: PhalGintiGame,
+      chhaya: ChhayaGame,
+      smriti: SmritiGame
     };
 
     // Commercial Memory Object Pools (Zero runtime GC stutter)
@@ -1427,6 +1433,18 @@ class ToddlerApp {
       mandir: {
         hi: "मन्दिर शिल्प! चौकोर आधार, स्तम्भ, त्रिकोण शिखर, गोलाकार कलश और ध्वजा क्रम से जोड़कर अपना पावन मन्दिर बनाओ!",
         en: "Mandir Builder! Stack the square base, pillars, triangle dome, golden sphere Kalash, and flag in order!"
+      },
+      ginti: {
+        hi: "फल गिनती! कान्हा की थाली के हर फल को छूकर गिनो—एक, दो, तीन—फिर नीचे से सही अंक चुनो!",
+        en: "Phal Ginti! Tap each fruit on Kanha's plate to count it—one, two, three—then pick the right number below!"
+      },
+      chhaya: {
+        hi: "छाया खेल! काली छाया का आकार ध्यान से देखो और बताओ यह किस मित्र की छाया है!",
+        en: "Chhaya Khel! Look closely at the dark shadow and pick the friend it belongs to!"
+      },
+      smriti: {
+        hi: "स्मृति जोड़ी! दो पत्ते पलटो। याद रखो कौन कहाँ छिपा है और एक जैसे दो पत्तों की जोड़ी ढूँढो!",
+        en: "Smriti Jodi! Turn over two cards. Remember where each one hides and find the two that match!"
       }
     };
   }

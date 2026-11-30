@@ -132,7 +132,10 @@ const expectedGames = [
   'RituChakraGame',
   'KolamSymmetryGame',
   'SanskaraValuesGame',
-  'MandirBuilderGame'
+  'MandirBuilderGame',
+  'PhalGintiGame',
+  'ChhayaGame',
+  'SmritiGame'
 ];
 
 expectedGames.forEach((gameClass) => {
@@ -287,8 +290,8 @@ assert(stylesCode.includes('.bhramari-bee-flight'), 'styles.css defines bhramari
 assert(appCode.includes('speakCurrentGameGuidance('), 'app.js implements speakCurrentGameGuidance() for instant audio instructions');
 assert(appCode.includes('initGameGuidance()'), 'app.js implements initGameGuidance() with bilingual instructions');
 assert(appCode.includes('openRewardsModal('), 'app.js implements openRewardsModal() for Lila Sticker Album');
-const all22Games = ['bubbles', 'peekaboo', 'xylophone', 'aarti', 'shapes', 'sparkles', 'shringar', 'akshara', 'prakriti', 'dhyana', 'matki', 'bhuta', 'utsava', 'vadya', 'pattern', 'dinacharya', 'habitat', 'yoga', 'ritu', 'kolam', 'sanskara', 'mandir'];
-all22Games.forEach(g => {
+const allGames = ['bubbles', 'peekaboo', 'xylophone', 'aarti', 'shapes', 'sparkles', 'shringar', 'akshara', 'prakriti', 'dhyana', 'matki', 'bhuta', 'utsava', 'vadya', 'pattern', 'dinacharya', 'habitat', 'yoga', 'ritu', 'kolam', 'sanskara', 'mandir', 'ginti', 'chhaya', 'smriti'];
+allGames.forEach(g => {
   assert(appCode.includes(`${g}: {`), `app.js defines complete verbal guidance for game '${g}'`);
 });
 assert(audioCode.includes('Math.max(3500'), 'audio.js implements dynamic duration speech fallback timer');
@@ -335,7 +338,7 @@ console.log('\n🔗 7. Verifying Cross-File Consistency...');
   const registered = (appCode.match(/^\s{6}(\w+): \w+Game,?$/gm) || []).map((l) => l.trim().split(':')[0]).sort();
   const catalog = (appCode.match(/\{ key: '(\w+)'/g) || []).map((m) => m.split("'")[1]).sort();
   const tabs = (indexHtml.match(/data-game="(\w+)"/g) || []).map((m) => m.split('"')[1]).sort();
-  assert(registered.length === all22Games.length, `app.js registers ${all22Games.length} games (found ${registered.length})`);
+  assert(registered.length === allGames.length, `app.js registers ${allGames.length} games (found ${registered.length})`);
   assert(JSON.stringify(registered) === JSON.stringify(catalog), 'GAME_CATALOG has exactly one entry per registered game');
   assert(JSON.stringify(registered) === JSON.stringify(tabs), 'index.html sidebar has exactly one tab per registered game');
   assert(!/\b14 Games\b|\(14\)|सभी 14/.test(indexHtml + appCode), 'No stale "14 games" counts remain in the UI');
@@ -413,6 +416,56 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   const mOrders = {}, dOrders = {};
   for (let n = 0; n < 60; n++) { mandir.newBuild(); dina.newDay(); mOrders[mandir.trayOrder.join('')] = true; dOrders[dina.trayOrder.join('')] = true; }
   assert(Object.keys(mOrders).length > 15 && Object.keys(dOrders).length > 15, 'Mandir & Dinacharya: tray order is shuffled each round');
+
+  // Phal Ginti: counts climb through the bands, three distinct choices in 1-9 including the answer
+  const ginti = new G.PhalGintiGame({});
+  let gintiOk = true;
+  const gintiFirst = {};
+  for (let n = 0; n < 300 && gintiOk; n++) {
+    const round = ginti.buildRound();
+    if (round.length !== ginti.roundLength || new Set(round.map((q) => q.count)).size !== round.length || new Set(round.map((q) => q.fruit.icon)).size !== round.length) gintiOk = false;
+    round.forEach((q, i) => {
+      if (q.count < ginti.bands[i][0] || q.count > ginti.bands[i][1]) gintiOk = false;
+      if (q.choices.length !== 3 || new Set(q.choices).size !== 3 || q.choices.indexOf(q.count) === -1 || q.choices.some((c) => c < 1 || c > 9)) gintiOk = false;
+    });
+    gintiFirst[round[4].count + ':' + round[4].choices.indexOf(round[4].count)] = true;
+  }
+  assert(gintiOk, 'Phal Ginti: every question has a count in its band and 3 distinct choices (1-9) including the answer');
+  assert(Object.keys(gintiFirst).length >= 8, 'Phal Ginti: counts and answer positions vary between rounds');
+  assert(ginti.numberWords.hi.length === 10 && ginti.numberWords.en.length === 10 && ginti.devanagariDigit(7) === '७', 'Phal Ginti: number words and Devanagari digits cover 0-9');
+
+  // Chhaya Khel: the target is always among three different choices, not on a fixed side
+  const chhaya = new G.ChhayaGame({});
+  let chhayaOk = true;
+  const chhayaPos = [0, 0, 0];
+  for (let n = 0; n < 200; n++) {
+    const round = chhaya.buildRound();
+    if (round.length !== chhaya.roundLength || new Set(round.map((q) => q.target.id)).size !== round.length) chhayaOk = false;
+    round.forEach((q) => {
+      const ids = q.choices.map((c) => c.id);
+      if (ids.length !== 3 || new Set(ids).size !== 3 || ids.indexOf(q.target.id) === -1) chhayaOk = false;
+      chhayaPos[ids.indexOf(q.target.id)]++;
+    });
+  }
+  assert(chhayaOk && chhayaPos.every((c) => c > 250), `Chhaya Khel: target is among 3 distinct choices and lands in every position (${chhayaPos.join('/')})`);
+  assert(new Set(chhaya.items.map((i) => i.icon)).size === chhaya.items.length && chhaya.items.every((i) => i.name.hi && i.name.en), 'Chhaya Khel: every shadow item is unique and bilingual');
+
+  // Smriti Jodi: each deck is exactly two of each symbol, shuffled, and a level can be played through
+  const smriti = new G.SmritiGame({});
+  let smritiOk = true;
+  const deckOrders = {};
+  smriti.levels.forEach((pairs) => {
+    for (let n = 0; n < 40; n++) {
+      const deck = smriti.buildDeck(pairs);
+      const tally = {};
+      deck.forEach((card) => { tally[card.symbol.id] = (tally[card.symbol.id] || 0) + 1; });
+      if (deck.length !== pairs * 2 || Object.keys(tally).length !== pairs || Object.keys(tally).some((id) => tally[id] !== 2)) smritiOk = false;
+      deckOrders[deck.map((card) => card.symbol.id).join()] = true;
+    }
+  });
+  assert(smritiOk && Object.keys(deckOrders).length > 60, 'Smriti Jodi: every deck holds exactly two of each symbol in a shuffled order');
+  smriti.cards = smriti.buildDeck(3);
+  assert(smriti.cards.every((card, idx) => { const p = smriti.partnerOf(idx); return p !== idx && p !== -1 && smriti.cards[p].symbol.id === card.symbol.id; }), 'Smriti Jodi: every card has exactly one partner');
 
   // Timers and hints
   const timers = new G.GameTimers();
@@ -508,7 +561,7 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
 
   // Every game can earn exactly one sticker
   const stickerIds = G.ToddlerRewards.stickers.map((s) => s.id);
-  assert(stickerIds.length === all22Games.length && new Set(stickerIds).size === stickerIds.length, `Sticker album has one unique sticker per game (${stickerIds.length})`);
+  assert(stickerIds.length === allGames.length && new Set(stickerIds).size === stickerIds.length, `Sticker album has one unique sticker per game (${stickerIds.length})`);
   const awarded = {};
   (gamesCode.match(/(?:ToddlerRewards\.award|celebrateRound)\('(\w+)'/g) || []).forEach((m) => { awarded[m.split("'")[1]] = true; });
   const unreachable = stickerIds.filter((id) => !awarded[id]);
@@ -517,7 +570,7 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   assert(G.ToddlerRewards.stickers.every((s) => s.title.hi && s.title.en && s.desc.hi && s.desc.en && s.icon), 'Every sticker has an icon and bilingual title and description');
 
   // The eight rewritten games must cancel their timers when the child leaves
-  ['PatternMalaGame', 'DinacharyaGame', 'HabitatGame', 'BalaYogaGame', 'RituChakraGame', 'KolamSymmetryGame', 'SanskaraValuesGame', 'MandirBuilderGame'].forEach((name) => {
+  ['PatternMalaGame', 'DinacharyaGame', 'HabitatGame', 'BalaYogaGame', 'RituChakraGame', 'KolamSymmetryGame', 'SanskaraValuesGame', 'MandirBuilderGame', 'PhalGintiGame', 'ChhayaGame', 'SmritiGame'].forEach((name) => {
     const body = gamesCode.slice(gamesCode.indexOf('class ' + name + ' {'));
     const stopBody = body.slice(body.indexOf('  stop() {'), body.indexOf('  stop() {') + 120);
     assert(stopBody.includes('this.timers.clear()'), `${name}.stop() cancels its pending timers`);
@@ -548,7 +601,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.3'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.4'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

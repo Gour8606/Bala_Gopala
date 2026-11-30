@@ -156,3 +156,24 @@ named as shown, then run `npm run voice-pack`. A tick means the recording is pre
   मन्दिर शिल्प! चौकोर आधार, स्तम्भ, त्रिकोण शिखर, गोलाकार कलश और ध्वजा क्रम से जोड़कर अपना पावन मन्दिर बनाओ!
 - [ ] `voice/en/mandir.mp3`  
   Mandir Builder! Stack the square base, pillars, triangle dome, golden sphere Kalash, and flag in order!
+
+## 🥭 Phal Ginti (`ginti`)
+
+- [ ] `voice/hi/ginti.mp3`  
+  फल गिनती! कान्हा की थाली के हर फल को छूकर गिनो—एक, दो, तीन—फिर नीचे से सही अंक चुनो!
+- [ ] `voice/en/ginti.mp3`  
+  Phal Ginti! Tap each fruit on Kanha's plate to count it—one, two, three—then pick the right number below!
+
+## 🌗 Chhaya Khel (`chhaya`)
+
+- [ ] `voice/hi/chhaya.mp3`  
+  छाया खेल! काली छाया का आकार ध्यान से देखो और बताओ यह किस मित्र की छाया है!
+- [ ] `voice/en/chhaya.mp3`  
+  Chhaya Khel! Look closely at the dark shadow and pick the friend it belongs to!
+
+## 🎴 Smriti Jodi (`smriti`)
+
+- [ ] `voice/hi/smriti.mp3`  
+  स्मृति जोड़ी! दो पत्ते पलटो। याद रखो कौन कहाँ छिपा है और एक जैसे दो पत्तों की जोड़ी ढूँढो!
+- [ ] `voice/en/smriti.mp3`  
+  Smriti Jodi! Turn over two cards. Remember where each one hides and find the two that match!

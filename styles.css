@@ -6258,3 +6258,219 @@ button:focus-visible {
   }
   .aarti-pick-btn { flex: 0 0 auto; }
 }
+
+/* ==========================================================================
+   Release 5.4: Phal Ginti, Chhaya Khel and Smriti Jodi
+   ========================================================================== */
+.game-ginti, .game-chhaya, .game-smriti {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 18px 16px 36px;
+  min-height: 100%;
+}
+.ginti-header h2, .chhaya-header h2, .smriti-header h2 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #78350F;
+  background: rgba(255, 251, 235, 0.92);
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 3px solid #FDE68A;
+  text-align: center;
+}
+
+/* 23. Phal Ginti */
+.ginti-plate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: min(560px, 94%);
+  min-height: 150px;
+  padding: 22px 26px;
+  background: radial-gradient(circle at 50% 40%, #FFFDF5 0%, #FDE68A 100%);
+  border: 6px solid #D97706;
+  border-radius: 999px;
+  box-shadow: 0 12px 28px rgba(217, 119, 6, 0.22), inset 0 0 0 6px rgba(255, 255, 255, 0.6);
+  transition: border-color 0.3s ease;
+}
+.ginti-plate.is-solved { border-color: #10B981; }
+.ginti-fruit {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  border: 3px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
+}
+.ginti-fruit-icon { font-size: 2.7rem; line-height: 1; }
+.ginti-fruit.is-counted {
+  border-color: #F59E0B;
+  background: #FFF;
+  transform: scale(1.08);
+}
+.ginti-fruit-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #EA580C;
+  color: #FFF;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 28px;
+  text-align: center;
+  transform: scale(0);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ginti-fruit.is-counted .ginti-fruit-badge { transform: scale(1); }
+.ginti-tip {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #B45309;
+  text-align: center;
+}
+.ginti-choices, .chhaya-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+.ginti-choice-btn {
+  width: 132px;
+  padding: 12px 10px;
+  border-radius: 26px;
+  background: #FFF;
+  border: 5px solid #F59E0B;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease;
+}
+.ginti-choice-btn:hover, .chhaya-choice-btn:hover { transform: scale(1.06); }
+.ginti-choice-num { font-size: 3rem; font-weight: 900; color: #9A3412; line-height: 1.1; }
+.ginti-choice-word { font-size: 1rem; font-weight: 800; color: #78350F; }
+
+/* 24. Chhaya Khel */
+.chhaya-stage {
+  position: relative;
+  width: min(360px, 90%);
+  padding: 22px 20px 16px;
+  background: linear-gradient(180deg, #FEF3C7 0%, #FDE68A 62%, #D9B36C 62%, #C89B54 100%);
+  border: 5px solid #F59E0B;
+  border-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 12px 28px rgba(245, 158, 11, 0.2);
+}
+.chhaya-sun {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  font-size: 2rem;
+}
+.chhaya-shadow {
+  font-size: 7rem;
+  line-height: 1.15;
+  filter: brightness(0);
+  opacity: 0.82;
+  transition: filter 0.7s ease, opacity 0.7s ease, transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.chhaya-stage.is-revealed .chhaya-shadow {
+  filter: none;
+  opacity: 1;
+  transform: scale(1.1);
+}
+.chhaya-caption {
+  min-height: 1.6em;
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: #5B3A12;
+  background: rgba(255, 255, 255, 0.8);
+  padding: 2px 18px;
+  border-radius: 999px;
+}
+.chhaya-choice-btn {
+  width: 150px;
+  padding: 14px 10px;
+  border-radius: 26px;
+  background: #FFF;
+  border: 5px solid #F59E0B;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease;
+}
+.chhaya-choice-icon { font-size: 3.2rem; line-height: 1.1; }
+.chhaya-choice-name { font-size: 1.05rem; font-weight: 800; color: #1E293B; text-align: center; }
+
+/* 25. Smriti Jodi */
+.smriti-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  width: min(520px, 96%);
+}
+.smriti-grid[data-cards="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(300px, 80%); }
+.smriti-grid[data-cards="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(420px, 94%); }
+.smriti-card {
+  aspect-ratio: 1 / 1;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #F59E0B, #EA580C);
+  border: 5px solid #FDE68A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(234, 88, 12, 0.25);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
+}
+.smriti-card-face { font-size: 3rem; line-height: 1; opacity: 0.55; }
+.smriti-card.is-flipped {
+  background: #FFF;
+  border-color: #F59E0B;
+  transform: scale(1.05);
+}
+.smriti-card.is-flipped .smriti-card-face { opacity: 1; }
+.smriti-card.is-matched {
+  background: #ECFDF5;
+  border-color: #10B981;
+  transform: none;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .ginti-header h2, .chhaya-header h2, .smriti-header h2 { font-size: 1.05rem; padding: 8px 14px; }
+  .ginti-plate { border-radius: 48px; padding: 16px 12px; gap: 6px; }
+  .ginti-fruit { width: 60px; height: 60px; }
+  .ginti-fruit-icon { font-size: 2.1rem; }
+  .ginti-choice-btn { width: 96px; }
+  .ginti-choice-num { font-size: 2.4rem; }
+  .ginti-choices, .chhaya-choices { gap: 10px; flex-wrap: nowrap; }
+  .chhaya-shadow { font-size: 5.5rem; }
+  .chhaya-choice-btn { width: 102px; padding: 10px 6px; }
+  .chhaya-choice-icon { font-size: 2.6rem; }
+  .chhaya-choice-name { font-size: 0.9rem; }
+  .smriti-grid { gap: 10px; }
+  .smriti-card-face { font-size: 2.3rem; }
+}

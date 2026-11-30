@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Bala Gopala: Sandipani Gurukul - 16 Kalas & 64 Vidhyas</title>
-  <meta name="description" content="22 gentle Vedic sensory and learning games for children aged 1 to 5, rooted in Guru Sandipani's 64 Vidhyas and Sri Krishna's 16 Kalas. Works offline, no ads, no tracking.">
+  <meta name="description" content="25 gentle Vedic sensory and learning games for children aged 1 to 5, rooted in Guru Sandipani's 64 Vidhyas and Sri Krishna's 16 Kalas. Works offline, no ads, no tracking.">
 
   <!-- PWA & Mobile Web App Meta -->
   <link rel="manifest" href="manifest.json">
@@ -23,7 +23,7 @@
   <!-- Typography is self-hosted (fonts/): no third-party requests, works fully offline -->
   <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
 
-  <link rel="stylesheet" href="styles.css?v=5.3">
+  <link rel="stylesheet" href="styles.css?v=5.4">
 </head>
 <body>
 
@@ -32,9 +32,9 @@
     <header class="top-navbar" id="top-navbar">
       <!-- Left: Library Drawer Toggle & Brand -->
       <div class="nav-left-group">
-        <button class="sidebar-toggle-btn" id="sidebar-toggle-btn" title="Open the library of all 22 games (सभी खेल)" aria-label="Open the library of all 22 games (सभी खेल)">
+        <button class="sidebar-toggle-btn" id="sidebar-toggle-btn" title="Open the library of all 25 games (सभी खेल)" aria-label="Open the library of all 25 games (सभी खेल)">
           <span class="toggle-icon">☰</span>
-          <span class="toggle-label" id="toggle-library-label">खेल (22)</span>
+          <span class="toggle-label" id="toggle-library-label">खेल (25)</span>
         </button>
         <div class="app-brand" id="brand-logo" title="Bala Gopala Gurukul">
           <span class="brand-icon">🦚</span>
@@ -99,7 +99,7 @@
         <div class="sidebar-header">
           <div class="sidebar-title">
             <span class="sidebar-title-icon">🦚</span>
-            <span class="sidebar-title-text" id="sidebar-title-text">लीला संगम (22 खेल)</span>
+            <span class="sidebar-title-text" id="sidebar-title-text">लीला संगम (25 खेल)</span>
           </div>
           <button class="sidebar-close-btn" id="sidebar-close-btn" title="Close Library" aria-label="Close Library">✖</button>
         </div>
@@ -342,6 +342,33 @@
             <span class="tab-age-pill">3-5y</span>
           </button>
 
+          <button class="tab-btn" data-game="ginti" data-age="3" title="Phal Ginti (Counting 1-9)">
+            <span class="tab-icon">🥭</span>
+            <div class="tab-info">
+              <span class="tab-text">Phal Ginti</span>
+              <span class="tab-sub">Count Fruits & Pick the Number</span>
+            </div>
+            <span class="tab-age-pill">3-5y</span>
+          </button>
+
+          <button class="tab-btn" data-game="chhaya" data-age="2" title="Chhaya Khel (Shadow Matching)">
+            <span class="tab-icon">🌗</span>
+            <div class="tab-info">
+              <span class="tab-text">Chhaya Khel</span>
+              <span class="tab-sub">Whose Shadow Is This?</span>
+            </div>
+            <span class="tab-age-pill">2-5y</span>
+          </button>
+
+          <button class="tab-btn" data-game="smriti" data-age="3" title="Smriti Jodi (Memory Pairs)">
+            <span class="tab-icon">🎴</span>
+            <div class="tab-info">
+              <span class="tab-text">Smriti Jodi</span>
+              <span class="tab-sub">Memory Matching Pairs</span>
+            </div>
+            <span class="tab-age-pill">3-5y</span>
+          </button>
+
           <button class="tab-btn" data-game="dhyana" data-age="3" title="Dhyana & Pranayama">
             <span class="tab-icon">🧘</span>
             <div class="tab-info">
@@ -385,7 +412,7 @@
           </button>
 
           <button id="tap-to-play-btn" class="secondary-start-btn">
-            <span id="free-play-label">🎨 Open Free Play (सभी 22 खेल)</span>
+            <span id="free-play-label">🎨 Open Free Play (सभी 25 खेल)</span>
           </button>
         </div>
 
@@ -568,10 +595,10 @@
   </div>
 
   <!-- Scripts -->
-  <script src="audio.js?v=5.3"></script>
-  <script src="vedic-assets.js?v=5.3"></script>
-  <script src="games.js?v=5.3"></script>
-  <script src="app.js?v=5.3"></script>
+  <script src="audio.js?v=5.4"></script>
+  <script src="vedic-assets.js?v=5.4"></script>
+  <script src="games.js?v=5.4"></script>
+  <script src="app.js?v=5.4"></script>
 
 </body>
 </html>

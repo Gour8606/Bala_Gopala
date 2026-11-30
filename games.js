@@ -163,6 +163,24 @@ const ToddlerRewards = {
       icon: '🛕',
       title: { hi: 'मन्दिर शिल्पी', en: 'Temple Builder' },
       desc: { hi: 'नींव से ध्वजा तक मन्दिर बनाया!', en: 'Built a temple from base to flag!' }
+    },
+    {
+      id: 'ginti_gyani',
+      icon: '🥭',
+      title: { hi: 'गिनती ज्ञानी', en: 'Counting Star' },
+      desc: { hi: 'कान्हा की थाली के सारे फल गिने!', en: 'Counted every fruit on Kanha\'s plate!' }
+    },
+    {
+      id: 'chhaya_khoji',
+      icon: '🌗',
+      title: { hi: 'छाया खोजी', en: 'Shadow Finder' },
+      desc: { hi: 'हर मित्र की छाया पहचानी!', en: 'Matched every friend to its shadow!' }
+    },
+    {
+      id: 'smriti_veer',
+      icon: '🎴',
+      title: { hi: 'स्मृति वीर', en: 'Memory Champion' },
+      desc: { hi: 'सारी जोड़ियाँ याद रखकर ढूँढीं!', en: 'Remembered and found every pair!' }
     }
   ],
 
@@ -6975,6 +6993,568 @@ class MandirBuilderGame {
   }
 }
 
+// ==========================================================================
+// 23. PHAL GINTI (Counting: one-to-one correspondence, numerals 1-9)
+// ==========================================================================
+class PhalGintiGame {
+  constructor(container) {
+    this.container = container;
+    this.timers = new GameTimers();
+    this.hints = new HintTracker();
+    this.roundLength = 5;
+    this.qIdx = 0;
+    this.solved = false;
+    this.round = [];
+    this.countedOrder = [];
+    // Each question draws its count from a wider band, so a round climbs gently
+    this.bands = [[1, 3], [1, 4], [2, 6], [3, 7], [5, 9]];
+    this.fruits = [
+      { icon: '🥭', name: { hi: 'आम', en: 'mangoes' } },
+      { icon: '🍌', name: { hi: 'केले', en: 'bananas' } },
+      { icon: '🍎', name: { hi: 'सेब', en: 'apples' } },
+      { icon: '🍊', name: { hi: 'संतरे', en: 'oranges' } },
+      { icon: '🥥', name: { hi: 'नारियल', en: 'coconuts' } },
+      { icon: '🍇', name: { hi: 'अंगूर के गुच्छे', en: 'bunches of grapes' } },
+      { icon: '🍐', name: { hi: 'नाशपाती', en: 'pears' } }
+    ];
+    this.numberWords = {
+      hi: ['शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ'],
+      en: ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+    };
+  }
+
+  devanagariDigit(n) {
+    return '०१२३४५६७८९'.charAt(n);
+  }
+
+  buildRound() {
+    const fruits = GamePlayKit.sample(this.fruits, this.roundLength);
+    const used = {};
+    return this.bands.slice(0, this.roundLength).map((band, i) => {
+      let count = band[0];
+      for (let tries = 0; tries < 30; tries++) {
+        count = band[0] + Math.floor(Math.random() * (band[1] - band[0] + 1));
+        if (!used[count]) break;
+      }
+      used[count] = true;
+      const near = [count - 2, count - 1, count + 1, count + 2].filter((v) => v >= 1 && v <= 9);
+      return {
+        count: count,
+        fruit: fruits[i],
+        choices: GamePlayKit.shuffle([count].concat(GamePlayKit.sample(near, 2)))
+      };
+    });
+  }
+
+  current() {
+    return this.round[this.qIdx];
+  }
+
+  start() {
+    this.round = this.buildRound();
+    this.qIdx = 0;
+    this.solved = false;
+    this.countedOrder = [];
+    this.hints.reset();
+    this.render();
+  }
+
+  stop() {
+    this.timers.clear();
+    this.container.innerHTML = '';
+  }
+
+  askQuestion() {
+    const q = this.current();
+    if (!q || !window.toddlerAudio) return;
+    window.toddlerAudio.speak({
+      hi: 'थाली में कितने ' + q.fruit.name.hi + ' हैं? गिनो!',
+      en: 'How many ' + q.fruit.name.en + ' are on the plate? Count them!'
+    });
+  }
+
+  render() {
+    const lang = GamePlayKit.lang();
+    const q = this.current();
+    const headerTitle = lang === 'hi' ? '🥭 फल गिनती: कान्हा की थाली में कितने फल?' : '🥭 Phal Ginti: How Many Fruits on Kanha\'s Plate?';
+    let fruitsHtml = '';
+    for (let i = 0; i < q.count; i++) {
+      const order = this.countedOrder.indexOf(i);
+      const badge = order === -1 ? '' : (lang === 'hi' ? this.devanagariDigit(order + 1) : String(order + 1));
+      fruitsHtml += `
+        <button class="ginti-fruit ${order === -1 ? '' : 'is-counted'}" data-idx="${i}" aria-label="${q.fruit.name[lang] || q.fruit.name.en}">
+          <span class="ginti-fruit-icon">${q.fruit.icon}</span>
+          <span class="ginti-fruit-badge">${badge}</span>
+        </button>`;
+    }
+
+    this.container.innerHTML = `
+      <div class="game-ginti vedic-theme">
+        <div class="ginti-header">
+          <h2>${headerTitle}</h2>
+          ${GamePlayKit.progressDots(this.qIdx, this.round.length)}
+        </div>
+        <div class="ginti-plate ${this.solved ? 'is-solved' : ''}">${fruitsHtml}</div>
+        <div class="ginti-tip">👆 ${lang === 'hi' ? 'हर फल को छूकर गिनो, फिर सही अंक चुनो' : 'Tap each fruit to count, then pick the number'}</div>
+        <div class="ginti-choices">
+          ${q.choices.map((n) => `
+            <button class="ginti-choice-btn ${this.solved && n === q.count ? 'quiz-correct' : ''} ${!this.solved && this.hints.shouldHint() && n === q.count ? 'hint-glow' : ''}" data-num="${n}">
+              <span class="ginti-choice-num">${lang === 'hi' ? this.devanagariDigit(n) : n}</span>
+              <span class="ginti-choice-word">${lang === 'hi' ? n + ' · ' + this.numberWords.hi[n] : this.numberWords.en[n]}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    this.bindEvents();
+  }
+
+  countFruit(idx) {
+    if (this.solved || this.countedOrder.indexOf(idx) !== -1) return;
+    this.countedOrder.push(idx);
+    const n = this.countedOrder.length;
+    const lang = GamePlayKit.lang();
+    const btn = this.container.querySelector(`.ginti-fruit[data-idx="${idx}"]`);
+    if (btn) {
+      btn.classList.add('is-counted');
+      const badge = btn.querySelector('.ginti-fruit-badge');
+      if (badge) badge.textContent = lang === 'hi' ? this.devanagariDigit(n) : String(n);
+    }
+    if (window.toddlerAudio) {
+      window.toddlerAudio.triggerHaptic('light');
+      window.toddlerAudio.playTempleBell(523.25 + n * 58);
+      window.toddlerAudio.speak({ hi: this.numberWords.hi[n], en: this.numberWords.en[n] });
+    }
+  }
+
+  chooseNumber(n, btn) {
+    if (this.solved) return;
+    const q = this.current();
+    if (n === q.count) {
+      this.solved = true;
+      const isRoundEnd = this.qIdx === this.round.length - 1;
+      this.container.querySelectorAll('.ginti-choice-btn').forEach((b) => b.classList.remove('hint-glow'));
+      if (btn) btn.classList.add('quiz-correct');
+      const plate = this.container.querySelector('.ginti-plate');
+      if (plate) plate.classList.add('is-solved');
+      if (window.toddlerAudio) {
+        window.toddlerAudio.triggerHaptic('celebration');
+        window.toddlerAudio.speak({
+          hi: 'बिल्कुल सही! ' + this.numberWords.hi[n] + ' ' + q.fruit.name.hi + '!',
+          en: 'That\'s right! ' + this.numberWords.en[n] + ' ' + q.fruit.name.en + '!'
+        });
+      }
+      CelebrationPetalShower.shower();
+      if (isRoundEnd) {
+        this.timers.later(() => GamePlayKit.celebrateRound('ginti_gyani', { hi: 'शाबाश! आपने सारे फल गिन लिए!', en: 'Well done! You counted all the fruits!' }), 2600);
+      }
+      this.timers.later(() => {
+        if (isRoundEnd) {
+          this.round = this.buildRound();
+          this.qIdx = 0;
+        } else {
+          this.qIdx++;
+        }
+        this.solved = false;
+        this.countedOrder = [];
+        this.hints.reset();
+        this.render();
+        this.askQuestion();
+      }, isRoundEnd ? 6200 : 2600);
+    } else {
+      if (btn) {
+        btn.classList.add('pattern-nudge');
+        this.timers.later(() => btn.classList.remove('pattern-nudge'), 500);
+      }
+      this.hints.miss();
+      if (this.hints.shouldHint()) {
+        const right = this.container.querySelector(`.ginti-choice-btn[data-num="${q.count}"]`);
+        if (right) right.classList.add('hint-glow');
+      }
+      if (window.toddlerAudio) {
+        window.toddlerAudio.triggerHaptic('light');
+        window.toddlerAudio.speak({
+          hi: 'फिर से गिनें! हर फल को छूकर गिनो।',
+          en: 'Let\'s count again! Tap each fruit to count.'
+        });
+      }
+    }
+  }
+
+  bindEvents() {
+    this.container.querySelectorAll('.ginti-fruit').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.countFruit(parseInt(btn.dataset.idx, 10));
+      });
+    });
+    this.container.querySelectorAll('.ginti-choice-btn').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.chooseNumber(parseInt(btn.dataset.num, 10), btn);
+      });
+    });
+  }
+
+  // Key-mash: count the fruits one by one, then choose the number
+  handleAnyKey() {
+    const q = this.current();
+    if (!q || this.solved) return;
+    for (let i = 0; i < q.count; i++) {
+      if (this.countedOrder.indexOf(i) === -1) { this.countFruit(i); return; }
+    }
+    this.chooseNumber(q.count, this.container.querySelector(`.ginti-choice-btn[data-num="${q.count}"]`));
+  }
+}
+
+// ==========================================================================
+// 24. CHHAYA KHEL (Visual discrimination: match a friend to its shadow)
+// ==========================================================================
+class ChhayaGame {
+  constructor(container) {
+    this.container = container;
+    this.timers = new GameTimers();
+    this.hints = new HintTracker();
+    this.roundLength = 6;
+    this.qIdx = 0;
+    this.solved = false;
+    this.round = [];
+    this.items = [
+      { id: 'elephant', icon: '🐘', name: { hi: 'हाथी', en: 'elephant' } },
+      { id: 'peacock', icon: '🦚', name: { hi: 'मोर', en: 'peacock' } },
+      { id: 'cow', icon: '🐄', name: { hi: 'गाय', en: 'cow' } },
+      { id: 'monkey', icon: '🐒', name: { hi: 'बन्दर', en: 'monkey' } },
+      { id: 'parrot', icon: '🦜', name: { hi: 'तोता', en: 'parrot' } },
+      { id: 'turtle', icon: '🐢', name: { hi: 'कछुआ', en: 'turtle' } },
+      { id: 'swan', icon: '🦢', name: { hi: 'हंस', en: 'swan' } },
+      { id: 'fish', icon: '🐟', name: { hi: 'मछली', en: 'fish' } },
+      { id: 'butterfly', icon: '🦋', name: { hi: 'तितली', en: 'butterfly' } },
+      { id: 'horse', icon: '🐎', name: { hi: 'घोड़ा', en: 'horse' } },
+      { id: 'tree', icon: '🌳', name: { hi: 'पेड़', en: 'tree' } },
+      { id: 'bell', icon: '🔔', name: { hi: 'घंटी', en: 'bell' } },
+      { id: 'banana', icon: '🍌', name: { hi: 'केला', en: 'banana' } },
+      { id: 'moon', icon: '🌙', name: { hi: 'चाँद', en: 'moon' } },
+      { id: 'star', icon: '⭐', name: { hi: 'तारा', en: 'star' } },
+      { id: 'umbrella', icon: '☂️', name: { hi: 'छाता', en: 'umbrella' } }
+    ];
+  }
+
+  buildRound() {
+    return GamePlayKit.sample(this.items, this.roundLength).map((target) => {
+      const others = this.items.filter((item) => item.id !== target.id);
+      return {
+        target: target,
+        choices: GamePlayKit.shuffle([target].concat(GamePlayKit.sample(others, 2)))
+      };
+    });
+  }
+
+  current() {
+    return this.round[this.qIdx];
+  }
+
+  start() {
+    this.round = this.buildRound();
+    this.qIdx = 0;
+    this.solved = false;
+    this.hints.reset();
+    this.render();
+  }
+
+  stop() {
+    this.timers.clear();
+    this.container.innerHTML = '';
+  }
+
+  render() {
+    const lang = GamePlayKit.lang();
+    const q = this.current();
+    const headerTitle = lang === 'hi' ? '🌗 छाया खेल: यह किसकी छाया है?' : '🌗 Chhaya Khel: Whose Shadow Is This?';
+
+    this.container.innerHTML = `
+      <div class="game-chhaya vedic-theme">
+        <div class="chhaya-header">
+          <h2>${headerTitle}</h2>
+          ${GamePlayKit.progressDots(this.qIdx, this.round.length)}
+        </div>
+        <div class="chhaya-stage ${this.solved ? 'is-revealed' : ''}">
+          <div class="chhaya-sun">☀️</div>
+          <div class="chhaya-shadow" aria-hidden="true">${q.target.icon}</div>
+          <div class="chhaya-caption">${this.solved ? (q.target.name[lang] || q.target.name.en) : '❓'}</div>
+        </div>
+        <div class="chhaya-choices">
+          ${q.choices.map((item) => `
+            <button class="chhaya-choice-btn ${this.solved && item.id === q.target.id ? 'quiz-correct' : ''} ${!this.solved && this.hints.shouldHint() && item.id === q.target.id ? 'hint-glow' : ''}" data-item="${item.id}">
+              <span class="chhaya-choice-icon">${item.icon}</span>
+              <span class="chhaya-choice-name">${item.name[lang] || item.name.en}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    this.bindEvents();
+  }
+
+  choose(itemId, btn) {
+    if (this.solved) return;
+    const q = this.current();
+    const lang = GamePlayKit.lang();
+    if (itemId === q.target.id) {
+      this.solved = true;
+      const isRoundEnd = this.qIdx === this.round.length - 1;
+      this.container.querySelectorAll('.chhaya-choice-btn').forEach((b) => b.classList.remove('hint-glow'));
+      if (btn) btn.classList.add('quiz-correct');
+      const stage = this.container.querySelector('.chhaya-stage');
+      if (stage) stage.classList.add('is-revealed');
+      const caption = this.container.querySelector('.chhaya-caption');
+      if (caption) caption.textContent = q.target.name[lang] || q.target.name.en;
+      if (window.toddlerAudio) {
+        window.toddlerAudio.triggerHaptic('celebration');
+        window.toddlerAudio.speak({
+          hi: 'हाँ! यह ' + q.target.name.hi + ' की छाया है!',
+          en: 'Yes! This is the shadow of the ' + q.target.name.en + '!'
+        });
+      }
+      CelebrationPetalShower.shower();
+      if (isRoundEnd) {
+        this.timers.later(() => GamePlayKit.celebrateRound('chhaya_khoji', { hi: 'शाबाश! आपने सारी छायाएँ पहचान लीं!', en: 'Well done! You found every shadow!' }), 2600);
+      }
+      this.timers.later(() => {
+        if (isRoundEnd) {
+          this.round = this.buildRound();
+          this.qIdx = 0;
+        } else {
+          this.qIdx++;
+        }
+        this.solved = false;
+        this.hints.reset();
+        this.render();
+      }, isRoundEnd ? 6200 : 2600);
+    } else {
+      if (btn) {
+        btn.classList.add('pattern-nudge');
+        this.timers.later(() => btn.classList.remove('pattern-nudge'), 500);
+      }
+      this.hints.miss();
+      if (this.hints.shouldHint()) {
+        const right = this.container.querySelector(`.chhaya-choice-btn[data-item="${q.target.id}"]`);
+        if (right) right.classList.add('hint-glow');
+      }
+      if (window.toddlerAudio) {
+        window.toddlerAudio.triggerHaptic('light');
+        window.toddlerAudio.speak({
+          hi: 'फिर से देखें! छाया का आकार ध्यान से देखो।',
+          en: 'Look again! Look closely at the shape of the shadow.'
+        });
+      }
+    }
+  }
+
+  bindEvents() {
+    this.container.querySelectorAll('.chhaya-choice-btn').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.choose(btn.dataset.item, btn);
+      });
+    });
+  }
+
+  handleAnyKey() {
+    const q = this.current();
+    if (!q || this.solved) return;
+    this.choose(q.target.id, this.container.querySelector(`.chhaya-choice-btn[data-item="${q.target.id}"]`));
+  }
+}
+
+// ==========================================================================
+// 25. SMRITI JODI (Working memory: find the matching pairs)
+// ==========================================================================
+class SmritiGame {
+  constructor(container) {
+    this.container = container;
+    this.timers = new GameTimers();
+    // Three misses in a row and the partner of the next card turned over glows
+    this.hints = new HintTracker(3);
+    this.levels = [2, 3, 4];
+    this.level = 0;
+    this.cards = [];
+    this.flipped = [];
+    this.locked = false;
+    this.levelDone = false;
+    this.symbols = [
+      { id: 'lotus', icon: '🪷', name: { hi: 'कमल', en: 'lotuses' } },
+      { id: 'diya', icon: '🪔', name: { hi: 'दीपक', en: 'diyas' } },
+      { id: 'peacock', icon: '🦚', name: { hi: 'मोर', en: 'peacocks' } },
+      { id: 'cow', icon: '🐄', name: { hi: 'गाय', en: 'cows' } },
+      { id: 'flute', icon: '🪈', name: { hi: 'बांसुरी', en: 'flutes' } },
+      { id: 'bell', icon: '🔔', name: { hi: 'घंटी', en: 'bells' } },
+      { id: 'mango', icon: '🥭', name: { hi: 'आम', en: 'mangoes' } },
+      { id: 'elephant', icon: '🐘', name: { hi: 'हाथी', en: 'elephants' } },
+      { id: 'parrot', icon: '🦜', name: { hi: 'तोता', en: 'parrots' } },
+      { id: 'sun', icon: '🌞', name: { hi: 'सूरज', en: 'suns' } },
+      { id: 'pot', icon: '🏺', name: { hi: 'मटकी', en: 'pots' } },
+      { id: 'butterfly', icon: '🦋', name: { hi: 'तितली', en: 'butterflies' } }
+    ];
+  }
+
+  // Two cards for each of `pairs` different symbols, in a mixed order
+  buildDeck(pairs) {
+    const chosen = GamePlayKit.sample(this.symbols, pairs);
+    return GamePlayKit.shuffle(chosen.concat(chosen)).map((symbol) => {
+      return { symbol: symbol, matched: false };
+    });
+  }
+
+  deal() {
+    this.cards = this.buildDeck(this.levels[this.level]);
+    this.flipped = [];
+    this.locked = false;
+    this.levelDone = false;
+    this.hints.reset();
+    this.render();
+  }
+
+  start() {
+    this.level = 0;
+    this.deal();
+  }
+
+  stop() {
+    this.timers.clear();
+    this.container.innerHTML = '';
+  }
+
+  partnerOf(idx) {
+    for (let i = 0; i < this.cards.length; i++) {
+      if (i !== idx && this.cards[i].symbol.id === this.cards[idx].symbol.id) return i;
+    }
+    return -1;
+  }
+
+  isFaceUp(idx) {
+    return this.cards[idx].matched || this.flipped.indexOf(idx) !== -1;
+  }
+
+  render() {
+    const lang = GamePlayKit.lang();
+    const headerTitle = lang === 'hi' ? '🎴 स्मृति जोड़ी: एक जैसे दो पत्ते ढूँढो!' : '🎴 Smriti Jodi: Find the Two Matching Cards!';
+    const hintIdx = (this.flipped.length === 1 && this.hints.shouldHint()) ? this.partnerOf(this.flipped[0]) : -1;
+
+    this.container.innerHTML = `
+      <div class="game-smriti vedic-theme">
+        <div class="smriti-header">
+          <h2>${headerTitle}</h2>
+          ${GamePlayKit.progressDots(this.levelDone ? this.level + 1 : this.level, this.levels.length)}
+        </div>
+        <div class="smriti-grid" data-cards="${this.cards.length}">
+          ${this.cards.map((card, idx) => {
+            const up = this.isFaceUp(idx);
+            return `
+              <button class="smriti-card ${up ? 'is-flipped' : ''} ${card.matched ? 'is-matched' : ''} ${idx === hintIdx ? 'hint-glow' : ''}" data-idx="${idx}" aria-label="${up ? (card.symbol.name[lang] || card.symbol.name.en) : (lang === 'hi' ? 'बन्द पत्ता' : 'Hidden card')}">
+                <span class="smriti-card-face">${up ? card.symbol.icon : '🌼'}</span>
+              </button>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+    this.bindEvents();
+  }
+
+  setCardFace(idx, up) {
+    const btn = this.container.querySelector(`.smriti-card[data-idx="${idx}"]`);
+    if (!btn) return;
+    btn.classList.toggle('is-flipped', up);
+    btn.classList.toggle('is-matched', this.cards[idx].matched);
+    btn.classList.remove('hint-glow');
+    const face = btn.querySelector('.smriti-card-face');
+    if (face) face.textContent = up ? this.cards[idx].symbol.icon : '🌼';
+  }
+
+  flip(idx) {
+    if (this.locked || this.levelDone || idx < 0 || idx >= this.cards.length || this.isFaceUp(idx)) return;
+    this.flipped.push(idx);
+    this.setCardFace(idx, true);
+    if (window.toddlerAudio) {
+      window.toddlerAudio.triggerHaptic('light');
+      window.toddlerAudio.playTempleBell(this.flipped.length === 1 ? 784 : 987.77);
+    }
+
+    if (this.flipped.length === 1) {
+      if (this.hints.shouldHint()) {
+        const partner = this.container.querySelector(`.smriti-card[data-idx="${this.partnerOf(idx)}"]`);
+        if (partner) partner.classList.add('hint-glow');
+      }
+      return;
+    }
+
+    const first = this.flipped[0];
+    const second = this.flipped[1];
+    if (this.cards[first].symbol.id === this.cards[second].symbol.id) {
+      this.cards[first].matched = true;
+      this.cards[second].matched = true;
+      this.flipped = [];
+      this.hints.reset();
+      this.setCardFace(first, true);
+      this.setCardFace(second, true);
+      const symbol = this.cards[first].symbol;
+      const allFound = this.cards.every((card) => card.matched);
+      if (allFound) {
+        this.finishLevel();
+      } else if (window.toddlerAudio) {
+        window.toddlerAudio.speak({ hi: 'जोड़ी मिल गई! दो ' + symbol.name.hi + '!', en: 'A pair! Two ' + symbol.name.en + '!' });
+      }
+    } else {
+      this.locked = true;
+      this.hints.miss();
+      this.timers.later(() => {
+        this.flipped = [];
+        this.setCardFace(first, false);
+        this.setCardFace(second, false);
+        this.locked = false;
+      }, 1200);
+    }
+  }
+
+  finishLevel() {
+    this.levelDone = true;
+    const isRoundEnd = this.level === this.levels.length - 1;
+    if (window.toddlerAudio) window.toddlerAudio.triggerHaptic('celebration');
+    CelebrationPetalShower.shower();
+    const dots = this.container.querySelector('.round-progress');
+    if (dots) dots.outerHTML = GamePlayKit.progressDots(this.level + 1, this.levels.length);
+    if (isRoundEnd) {
+      this.timers.later(() => GamePlayKit.celebrateRound('smriti_veer', { hi: 'अद्भुत! आपने सारी जोड़ियाँ ढूँढ लीं!', en: 'Amazing! You found every pair!' }), 700);
+    } else if (window.toddlerAudio) {
+      window.toddlerAudio.speak({ hi: 'शाबाश! सारी जोड़ियाँ मिल गईं! अब और पत्ते!', en: 'Well done! All pairs found! Now more cards!' });
+    }
+    this.timers.later(() => {
+      this.level = isRoundEnd ? 0 : this.level + 1;
+      this.deal();
+    }, isRoundEnd ? 5200 : 3200);
+  }
+
+  bindEvents() {
+    this.container.querySelectorAll('.smriti-card').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.flip(parseInt(btn.dataset.idx, 10));
+      });
+    });
+  }
+
+  // Key-mash: turn over a hidden card, then its partner
+  handleAnyKey() {
+    if (this.locked || this.levelDone) return;
+    if (this.flipped.length === 1) {
+      this.flip(this.partnerOf(this.flipped[0]));
+      return;
+    }
+    for (let i = 0; i < this.cards.length; i++) {
+      if (!this.cards[i].matched) { this.flip(i); return; }
+    }
+  }
+}
+
 // Global Exports
 if (typeof window !== 'undefined') {
   window.BubbleGame = BubbleGame;
@@ -6999,6 +7579,9 @@ if (typeof window !== 'undefined') {
   window.KolamSymmetryGame = KolamSymmetryGame;
   window.SanskaraValuesGame = SanskaraValuesGame;
   window.MandirBuilderGame = MandirBuilderGame;
+  window.PhalGintiGame = PhalGintiGame;
+  window.ChhayaGame = ChhayaGame;
+  window.SmritiGame = SmritiGame;
   window.CelebrationPetalShower = CelebrationPetalShower;
 }
 
@@ -7026,6 +7609,9 @@ if (typeof module !== 'undefined' && module.exports) {
     KolamSymmetryGame,
     SanskaraValuesGame,
     MandirBuilderGame,
+    PhalGintiGame,
+    ChhayaGame,
+    SmritiGame,
     CelebrationPetalShower,
     ToddlerPersistence,
     ToddlerRewards,
