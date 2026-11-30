@@ -956,10 +956,26 @@ class ToddlerApp {
 
   // BABY MASH ANY-KEY LISTENER
   bindBabyMashKeyboard() {
+    window.addEventListener('contextmenu', (e) => {
+      if (document.fullscreenElement) e.preventDefault();
+    });
+
     window.addEventListener('keydown', (e) => {
+      const isFullscreen = !!document.fullscreenElement;
+
       // Prevent browser default behaviors that confuse toddlers
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Backspace', 'Enter'].includes(e.code)) {
         e.preventDefault();
+      }
+
+      // When maximised/fullscreen, block navigation & modifier shortcuts (Home, End, F-keys, Ctrl/Alt/Meta combos)
+      if (isFullscreen) {
+        if (['Home', 'End', 'PageUp', 'PageDown', 'ContextMenu', 'BrowserHome', 'BrowserBack', 'BrowserForward'].includes(e.code) ||
+            /^F([1-9]|1[0-2])$/.test(e.code) ||
+            e.ctrlKey || e.altKey || e.metaKey) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
       }
 
       // A held-down key auto-repeats ~30 times a second; one press is one action
@@ -978,10 +994,10 @@ class ToddlerApp {
       // While a grown-up dialog is open, keys must not play the game behind it
       if (this.isAnyModalOpen()) return;
 
-      // Game-switching shortcuts are a grown-up feature: off while the play lock is on
-      if ((e.ctrlKey || e.altKey) && this.isChildLocked) return;
+      // Game-switching shortcuts are a grown-up feature: off while the play lock or fullscreen is on
+      if ((e.ctrlKey || e.altKey) && (this.isChildLocked || isFullscreen)) return;
 
-      if (e.ctrlKey || e.altKey) {
+      if (!isFullscreen && (e.ctrlKey || e.altKey)) {
         if (e.key === '1') { this.switchGame('bubbles'); return; }
         if (e.key === '2') { this.switchGame('peekaboo'); return; }
         if (e.key === '3') { this.switchGame('xylophone'); return; }
