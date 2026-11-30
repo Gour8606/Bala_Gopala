@@ -28,7 +28,7 @@ A culturally authentic, infant-safe, zero-dependency progressive web application
 ---
 
 ### 🔊 Sounds
-- Every sound is generated in code. The cow, calf and shankha use a voice-like model (a wavering larynx or lip buzz shaped by moving resonances, with breath and a little echo), so they vary slightly each time.
+- Every sound is generated in code. The animal calls and the shankha use a voice-like model (a wavering larynx or lip buzz shaped by moving resonances, with breath and a little echo), so they vary slightly each time.
 - For real recordings, drop files such as `sounds/cow.mp3` or `sounds/shankha.mp3` in place and run `npm run voice-pack`; the app plays them instead and keeps the synthesized sound for anything missing. See `sounds/README.md`.
 
 ### 🎙️ Guidance in Your Own Voice

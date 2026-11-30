@@ -501,6 +501,13 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   assert(spaceBody.includes('wet.connect(this.getDestination())'), 'Echo returns join the hearing-safety limiter chain');
   const sampleBody = audioCode.slice(audioCode.indexOf('  playSample(name, pitchRatio, level) {'), audioCode.indexOf('  playLowing(p) {'));
   assert(sampleBody.includes('gain.connect(this.getDestination())') && sampleBody.includes('return false'), 'Recorded sounds play through the limiter and fall back to synthesis when absent');
+  const callBody = audioCode.slice(audioCode.indexOf('  playCall(p) {'), audioCode.indexOf('  animalPitch(pitchRatio) {'));
+  assert(callBody.includes('last.connect(this.getDestination())') && callBody.includes('this.connectWander(') && callBody.includes('this.registerVoice('), 'Animal voices share one model with natural wander, routed through the limiter');
+  ['playPeacockCall', 'playElephantTrumpet', 'playKoelCall', 'playGoatBleat', 'playHorseNeigh', 'playSwanCall', 'playShukaCall', 'playDeerCall', 'playMonkeySound'].forEach((name) => {
+    const at = audioCode.indexOf('  ' + name + '(');
+    const body = audioCode.slice(at, audioCode.indexOf('\n  }\n', at));
+    assert(body.includes('this.playCall(') && body.includes('if (this.isMuted || !this.ctx) return;') && !body.includes('createOscillator'), `${name} uses the shared voice model and respects mute`);
+  });
   const soundTool = require('./voice-pack.js');
   const soundManifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'sounds', 'manifest.json'), 'utf8'));
   assert(JSON.stringify(soundTool.scanSounds().sounds) === JSON.stringify(soundManifest.sounds), 'sounds/manifest.json matches the files in sounds/ (run npm run voice-pack)');
@@ -640,7 +647,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.7'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.8'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

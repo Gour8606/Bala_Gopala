@@ -616,370 +616,270 @@ class ToddlerAudio {
     });
   }
 
-  // 5. Royal Peacock Call (Mayur: "May-Aauuh! Pee-hu!")
-  // Features: Realistic two-tone trumpet cry with syrinx harmonics and natural echo.
+  // A general animal voice. A buzzing source (with the random wander, flutter,
+  // roughness and breath of a living throat) is shaped by fixed or moving
+  // resonances and a loudness contour. Contours are lists of [fraction of the
+  // call, value] points; a plain number means "constant".
+  playCall(p) {
+    const t0 = this.ctx.currentTime + (p.delay || 0);
+    const d = p.duration;
+    const pitch = p.pitch || 1;
+    const shape = (param, points, scale) => {
+      const k = scale || 1;
+      if (typeof points === 'number') { param.setValueAtTime(Math.max(0.0001, points * k), t0); return; }
+      points.forEach((pt, i) => {
+        const value = Math.max(0.0001, pt[1] * k);
+        if (i === 0) param.setValueAtTime(value, t0 + pt[0] * d);
+        else param.linearRampToValueAtTime(value, t0 + pt[0] * d);
+      });
+    };
+    let topF0 = 0;
+    p.f0.forEach((pt) => { if (pt[1] > topF0) topF0 = pt[1]; });
+    topF0 *= pitch;
+    const sources = [];
+
+    const voice = this.ctx.createOscillator();
+    voice.type = p.wave || 'sawtooth';
+    shape(voice.frequency, p.f0, pitch);
+    if (p.jitter) this.connectWander(voice.frequency, topF0 * p.jitter, t0, t0 + d + 0.05, p.jitterHz || 9);
+    sources.push(voice);
+    if (p.flutterHz) {
+      const flutter = this.ctx.createOscillator();
+      const flutterDepth = this.ctx.createGain();
+      flutter.frequency.setValueAtTime(p.flutterHz, t0);
+      flutterDepth.gain.setValueAtTime(topF0 * p.flutterDepth, t0);
+      flutter.connect(flutterDepth);
+      flutterDepth.connect(voice.frequency);
+      sources.push(flutter);
+    }
+
+    const throat = this.ctx.createBiquadFilter();
+    throat.type = 'lowpass';
+    throat.Q.setValueAtTime(0.5, t0);
+    shape(throat.frequency, p.bright);
+    const voiceGain = this.ctx.createGain();
+    voiceGain.gain.setValueAtTime(0.5, t0);
+    voice.connect(voiceGain);
+    voiceGain.connect(throat);
+
+    if (p.roughness) {
+      // A voice an octave below: the growl under a hard call
+      const rough = this.ctx.createOscillator();
+      rough.type = 'sawtooth';
+      shape(rough.frequency, p.f0, pitch * 0.5);
+      const roughGain = this.ctx.createGain();
+      roughGain.gain.setValueAtTime(p.roughness, t0);
+      rough.connect(roughGain);
+      roughGain.connect(throat);
+      sources.push(rough);
+    }
+    if (p.breath) {
+      const breath = this.ctx.createBufferSource();
+      breath.buffer = this.getNoiseBuffer(2);
+      breath.loop = true;
+      const breathTone = this.ctx.createBiquadFilter();
+      breathTone.type = 'highpass';
+      breathTone.frequency.setValueAtTime(p.breathFrom || 400, t0);
+      const breathGain = this.ctx.createGain();
+      breathGain.gain.setValueAtTime(p.breath, t0);
+      breath.connect(breathTone);
+      breathTone.connect(breathGain);
+      breathGain.connect(throat);
+      sources.push(breath);
+    }
+
+    const out = this.ctx.createGain();
+    (p.formants || []).forEach((fm) => {
+      const band = this.ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.setValueAtTime(fm.q, t0);
+      shape(band.frequency, fm.f);
+      const level = this.ctx.createGain();
+      level.gain.setValueAtTime(fm.gain, t0);
+      throat.connect(band);
+      band.connect(level);
+      level.connect(out);
+    });
+    if (p.direct) {
+      const direct = this.ctx.createGain();
+      direct.gain.setValueAtTime(p.direct, t0);
+      throat.connect(direct);
+      direct.connect(out);
+    }
+
+    const master = this.ctx.createGain();
+    master.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+    shape(master.gain, p.amp, p.level);
+    out.connect(master);
+    let last = master;
+    if (p.tremoloHz) {
+      // Fast loudness beating: the "eh-eh-eh" of a bleat, the rasp of a screech
+      const tremolo = this.ctx.createGain();
+      tremolo.gain.setValueAtTime(1 - p.tremoloDepth / 2, t0);
+      const beat = this.ctx.createOscillator();
+      const beatDepth = this.ctx.createGain();
+      beat.frequency.setValueAtTime(p.tremoloHz, t0);
+      beatDepth.gain.setValueAtTime(p.tremoloDepth / 2, t0);
+      beat.connect(beatDepth);
+      beatDepth.connect(tremolo.gain);
+      master.connect(tremolo);
+      last = tremolo;
+      sources.push(beat);
+    }
+    last.connect(this.getDestination());
+    if (p.send) {
+      const space = this.getSpaceSend(p.space || 'room');
+      if (space) {
+        const send = this.ctx.createGain();
+        send.gain.setValueAtTime(p.send, t0);
+        last.connect(send);
+        send.connect(space);
+      }
+    }
+    this.registerVoice(master, p.priority || 6, (p.delay || 0) + d);
+    sources.forEach((node) => {
+      node.start(t0);
+      node.stop(t0 + d + 0.05);
+    });
+  }
+
+  animalPitch(pitchRatio) {
+    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
+    // Each call differs a little from the last, as a real animal's does
+    return pr * (0.96 + Math.random() * 0.08);
+  }
+
+  // 5. Peacock (Mayur): the loud nasal "kay-AAOW" that carries across the forest, called twice
   playPeacockCall(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(22);
     if (this.playSample('peacock', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-
-    const playOneCall = (startTime, isEcho) => {
-      const amp = isEcho ? 0.26 : 0.42;
-
-      // Syrinx Trumpet Glides: 1250Hz -> 2300Hz -> 1100Hz
-      const osc = this.ctx.createOscillator();
-      const oscHarmonic = this.ctx.createOscillator();
-      osc.type = 'sawtooth';
-      oscHarmonic.type = 'triangle';
-
-      const base1 = 1250 * pr;
-      const peak1 = 2320 * pr;
-      const fall1 = 1080 * pr;
-
-      osc.frequency.setValueAtTime(base1, startTime);
-      osc.frequency.exponentialRampToValueAtTime(peak1, startTime + 0.12);
-      osc.frequency.exponentialRampToValueAtTime(fall1, startTime + 0.44);
-
-      oscHarmonic.frequency.setValueAtTime(base1 * 1.5, startTime);
-      oscHarmonic.frequency.exponentialRampToValueAtTime(peak1 * 1.5, startTime + 0.12);
-      oscHarmonic.frequency.exponentialRampToValueAtTime(fall1 * 1.5, startTime + 0.44);
-
-      // High Q Syrinx Screech Formants
-      const f1 = this.ctx.createBiquadFilter();
-      f1.type = 'bandpass';
-      f1.frequency.setValueAtTime(2150 * pr, startTime);
-      f1.Q.setValueAtTime(4.2, startTime);
-
-      const f2 = this.ctx.createBiquadFilter();
-      f2.type = 'bandpass';
-      f2.frequency.setValueAtTime(3200 * pr, startTime);
-      f2.Q.setValueAtTime(3.8, startTime);
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.01, startTime);
-      gain.gain.linearRampToValueAtTime(amp, startTime + 0.08);
-      gain.gain.setValueAtTime(amp * 0.9, startTime + 0.2);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.48);
-
-      osc.connect(f1);
-      oscHarmonic.connect(f2);
-      f1.connect(gain);
-      f2.connect(gain);
-      gain.connect(this.getDestination());
-      this.registerVoice(gain, 6, 0.5);
-
-      osc.start(startTime);
-      oscHarmonic.start(startTime);
-      osc.stop(startTime + 0.5);
-      oscHarmonic.stop(startTime + 0.5);
-    };
-
-    // First loud royal call
-    playOneCall(t, false);
-    // Second softer natural echo call
-    playOneCall(t + 0.48, true);
+    const pitch = this.animalPitch(pitchRatio);
+    [{ delay: 0, level: 1.5, pitch: 1 }, { delay: 0.95, level: 1.2, pitch: 0.97 }].forEach((call) => {
+      this.playCall({
+        delay: call.delay, duration: 0.82, pitch: pitch * call.pitch, level: call.level,
+        f0: [[0, 540], [0.2, 960], [0.5, 930], [1, 580]],
+        amp: [[0, 0], [0.05, 0.6], [0.22, 1], [0.6, 0.85], [1, 0]],
+        bright: [[0, 3000], [0.2, 5200], [1, 2600]],
+        formants: [
+          { f: [[0, 950], [0.22, 1450], [1, 1000]], q: 4, gain: 1 },
+          { f: [[0, 2100], [0.22, 2750], [1, 2000]], q: 5, gain: 0.8 },
+          { f: 3900, q: 6, gain: 0.3 }
+        ],
+        jitter: 0.012, roughness: 0.1, breath: 0.03, send: 0.22
+      });
+    });
   }
 
-  // 6. Elephant Trumpet (Gajaraj Chinhar)
-  // Features: Heavy brass horn buzz, trunk lip flutter (22Hz), resonant horn filter, deep chest presence.
+  // 6. Elephant (Gajaraj): a hard, brassy, slightly broken trumpet blast
   playElephantTrumpet(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(30);
     if (this.playSample('elephant', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const dur = 0.85;
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    const fStart = 210 * pr;
-    const fPeak = 480 * pr;
-    const fEnd = 240 * pr;
-
-    osc.frequency.setValueAtTime(fStart, t);
-    osc.frequency.linearRampToValueAtTime(fPeak, t + 0.28);
-    osc.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
-
-    // Trunk lip flutter vibrato (22 Hz)
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    lfo.frequency.setValueAtTime(22, t);
-    lfoGain.gain.setValueAtTime(36 * pr, t);
-    lfo.connect(osc.frequency);
-
-    // Parallel brass horn acoustic filters
-    const hornFilter = this.ctx.createBiquadFilter();
-    hornFilter.type = 'bandpass';
-    hornFilter.frequency.setValueAtTime(820, t);
-    hornFilter.Q.setValueAtTime(3.2, t);
-
-    const flareFilter = this.ctx.createBiquadFilter();
-    flareFilter.type = 'peaking';
-    flareFilter.frequency.setValueAtTime(1750, t);
-    flareFilter.gain.setValueAtTime(6.0, t);
-    flareFilter.Q.setValueAtTime(3.5, t);
-
-    // Sub-bass rumble for massive body
-    const subOsc = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(48, t);
-    subGain.gain.setValueAtTime(0.3, t);
-    subGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    subOsc.connect(subGain);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.01, t);
-    gain.gain.linearRampToValueAtTime(0.46, t + 0.16);
-    gain.gain.setValueAtTime(0.42, t + 0.45);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-    osc.connect(hornFilter);
-    hornFilter.connect(flareFilter);
-    flareFilter.connect(gain);
-    subGain.connect(gain);
-
-    gain.connect(this.getDestination());
-    this.registerVoice(gain, 6, dur);
-
-    lfo.start(t);
-    osc.start(t);
-    subOsc.start(t);
-
-    lfo.stop(t + dur);
-    osc.stop(t + dur);
-    subOsc.stop(t + dur);
+    this.playCall({
+      duration: 1.25, pitch: this.animalPitch(pitchRatio), level: 1.05,
+      f0: [[0, 320], [0.1, 540], [0.55, 575], [0.85, 500], [1, 370]],
+      amp: [[0, 0], [0.05, 1], [0.6, 0.95], [0.85, 0.6], [1, 0]],
+      bright: [[0, 2400], [0.1, 5200], [0.7, 4600], [1, 1800]],
+      formants: [
+        { f: 820, q: 2.5, gain: 1 },
+        { f: 1750, q: 3, gain: 0.9 },
+        { f: 3050, q: 3.5, gain: 0.6 }
+      ],
+      direct: 0.12, jitter: 0.03, jitterHz: 22, roughness: 0.18,
+      tremoloHz: 36, tremoloDepth: 0.35, breath: 0.1, send: 0.2
+    });
   }
 
-  // 7. Sweet Indian Cuckoo (Koel: "Koo-hoo! Koo-hoo!")
-  // Features: Pure musical ascending whistle with dual-harmonic warmth and air.
+  // 7. Koel: the rising two-part whistle "ku-OOO", each call a little higher and louder
   playKoelCall(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     if (this.playSample('koel', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-
-    const syllables = [
-      { delay: 0.0, f1: 720 * pr, f2: 1120 * pr, dur: 0.28, vol: 0.32 },
-      { delay: 0.36, f1: 860 * pr, f2: 1380 * pr, dur: 0.34, vol: 0.38 }
-    ];
-
-    syllables.forEach(s => {
-      const st = t + s.delay;
-      const osc = this.ctx.createOscillator();
-      const osc2 = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(s.f1, st);
-      osc.frequency.exponentialRampToValueAtTime(s.f2, st + s.dur * 0.9);
-
-      // Subtle warm 2nd harmonic
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(s.f1 * 2, st);
-      osc2.frequency.exponentialRampToValueAtTime(s.f2 * 2, st + s.dur * 0.9);
-      const gain2 = this.ctx.createGain();
-      gain2.gain.setValueAtTime(0.12, st);
-      osc2.connect(gain2);
-
-      gain.gain.setValueAtTime(0.01, st);
-      gain.gain.linearRampToValueAtTime(s.vol, st + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.001, st + s.dur);
-
-      osc.connect(gain);
-      gain2.connect(gain);
-      gain.connect(this.getDestination());
-      this.registerVoice(gain, 5, s.dur);
-
-      osc.start(st);
-      osc2.start(st);
-      osc.stop(st + s.dur + 0.02);
-      osc2.stop(st + s.dur + 0.02);
+    const pitch = this.animalPitch(pitchRatio);
+    [{ at: 0, note: 960, level: 0.3 }, { at: 0.62, note: 1040, level: 0.4 }, { at: 1.24, note: 1130, level: 0.5 }].forEach((call) => {
+      // "ku"
+      this.playCall({
+        delay: call.at, duration: 0.1, pitch: pitch, level: call.level * 0.7, wave: 'triangle',
+        f0: [[0, call.note * 0.8], [1, call.note * 0.84]],
+        amp: [[0, 0], [0.25, 1], [0.7, 0.8], [1, 0]],
+        bright: call.note * 3, direct: 1, jitter: 0.004, breath: 0.02, breathFrom: 1500, send: 0.25, priority: 5
+      });
+      // "OOO"
+      this.playCall({
+        delay: call.at + 0.14, duration: 0.38, pitch: pitch, level: call.level, wave: 'triangle',
+        f0: [[0, call.note * 0.86], [0.55, call.note * 1.1], [1, call.note * 1.13]],
+        amp: [[0, 0], [0.12, 0.9], [0.6, 1], [1, 0]],
+        bright: call.note * 3, direct: 1, jitter: 0.004, breath: 0.02, breathFrom: 1500, send: 0.25, priority: 5
+      });
     });
   }
 
-  // 7b. Gentle Vrindavan Goat / Lamb (Bakri / Aja: "Mê-ê-h!")
-  // Features: Rapid 8.8Hz vocal flutter, vowel formants (Gandhara / Ga Swara).
+  // 7b. Goat (Bakri): a nasal, quavering "meh-eh-eh-eh"
   playGoatBleat(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
     if (this.playSample('goat', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const dur = 0.85;
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    const baseF = 270 * pr;
-    osc.frequency.setValueAtTime(baseF, t);
-    osc.frequency.linearRampToValueAtTime(baseF * 1.15, t + 0.2);
-    osc.frequency.linearRampToValueAtTime(baseF * 0.92, t + dur);
-
-    // Rapid throat tremor flutter (8.8 Hz)
-    const flutter = this.ctx.createOscillator();
-    const flutterGain = this.ctx.createGain();
-    flutter.frequency.setValueAtTime(8.8, t);
-    flutterGain.gain.setValueAtTime(14 * pr, t);
-    flutter.connect(osc.frequency);
-
-    // Parallel formants (/ae/ bleat sound)
-    const f1 = this.ctx.createBiquadFilter();
-    const g1 = this.ctx.createGain();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(860, t);
-    f1.Q.setValueAtTime(2.8, t);
-    g1.gain.setValueAtTime(0.4, t);
-
-    const f2 = this.ctx.createBiquadFilter();
-    const g2 = this.ctx.createGain();
-    f2.type = 'bandpass';
-    f2.frequency.setValueAtTime(1750, t);
-    f2.Q.setValueAtTime(3.2, t);
-    g2.gain.setValueAtTime(0.25, t);
-
-    osc.connect(f1);
-    osc.connect(f2);
-    f1.connect(g1);
-    f2.connect(g2);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.38, t + 0.1);
-    gain.gain.setValueAtTime(0.35, t + 0.55);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-    g1.connect(gain);
-    g2.connect(gain);
-    gain.connect(this.getDestination());
-    this.registerVoice(gain, 6, dur);
-
-    flutter.start(t);
-    osc.start(t);
-    flutter.stop(t + dur);
-    osc.stop(t + dur);
+    this.playCall({
+      duration: 0.95, pitch: this.animalPitch(pitchRatio), level: 1.5,
+      f0: [[0, 395], [0.12, 455], [0.7, 430], [1, 360]],
+      amp: [[0, 0], [0.06, 1], [0.75, 0.8], [1, 0]],
+      bright: 3300,
+      formants: [
+        { f: 650, q: 5, gain: 1 },
+        { f: 1850, q: 7, gain: 0.7 },
+        { f: 2750, q: 8, gain: 0.35 }
+      ],
+      jitter: 0.02, flutterHz: 9.5, flutterDepth: 0.01,
+      tremoloHz: 9.5, tremoloDepth: 0.55, roughness: 0.06, breath: 0.04, send: 0.14
+    });
   }
 
-  // 7c. Vrindavan Horse (Ashwa Whinny & Snort - Dhaivata / Dha Swara)
-  // Features: Joyful high whinny swooping down with 11Hz flutter, followed by soft snort.
+  // 7c. Horse (Ashwa): a whinny that leaps high and tumbles down, shaking all the way
   playHorseNeigh(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(22);
     if (this.playSample('horse', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const whinnyDur = 0.85;
-
-    // High excited whinny
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(880 * pr, t);
-    osc.frequency.linearRampToValueAtTime(1150 * pr, t + 0.2);
-    osc.frequency.exponentialRampToValueAtTime(460 * pr, t + whinnyDur);
-
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    lfo.frequency.setValueAtTime(11.2, t);
-    lfoGain.gain.setValueAtTime(32 * pr, t);
-    lfo.connect(osc.frequency);
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1300, t);
-    filter.Q.setValueAtTime(2.6, t);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.01, t);
-    gain.gain.linearRampToValueAtTime(0.36, t + 0.12);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + whinnyDur);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.getDestination());
-
-    lfo.start(t);
-    osc.start(t);
-    lfo.stop(t + whinnyDur);
-    osc.stop(t + whinnyDur);
-
-    // Followed by gentle breathy horse snort puff
-    const snortT = t + 0.85;
-    const bufSize = Math.floor(this.ctx.sampleRate * 0.25);
-    const snortBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
-    const sData = snortBuf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      sData[i] = (Math.random() * 2 - 1) * Math.sin((i / bufSize) * Math.PI);
-    }
-    const sNoise = this.ctx.createBufferSource();
-    sNoise.buffer = snortBuf;
-    const sFilt = this.ctx.createBiquadFilter();
-    sFilt.type = 'lowpass';
-    sFilt.frequency.setValueAtTime(420, snortT);
-    const sGain = this.ctx.createGain();
-    sGain.gain.setValueAtTime(0.22, snortT);
-    sGain.gain.exponentialRampToValueAtTime(0.001, snortT + 0.24);
-
-    sNoise.connect(sFilt);
-    sFilt.connect(sGain);
-    sGain.connect(this.getDestination());
-    sNoise.start(snortT);
-    sNoise.stop(snortT + 0.25);
+    this.playCall({
+      duration: 1.5, pitch: this.animalPitch(pitchRatio), level: 1.4,
+      f0: [[0, 700], [0.08, 1250], [0.2, 1150], [0.75, 620], [1, 420]],
+      amp: [[0, 0], [0.04, 0.8], [0.15, 1], [0.7, 0.7], [1, 0]],
+      bright: [[0, 3500], [0.3, 4500], [1, 2200]],
+      formants: [
+        { f: 950, q: 4, gain: 1 },
+        { f: 2100, q: 5, gain: 0.8 },
+        { f: 3300, q: 6, gain: 0.4 }
+      ],
+      jitter: 0.03, flutterHz: 11, flutterDepth: 0.032,
+      tremoloHz: 11, tremoloDepth: 0.5, roughness: 0.12, breath: 0.08, send: 0.16
+    });
   }
 
-  // 7d. Sacred Swan / Water Crane (Hamsa Honk - Madhyama / Ma Swara)
-  // Features: Resonant waterbird trumpet honk with dual throat resonances.
+  // 7d. Swan / Goose (Hamsa): two nasal honks, each breaking upward: "ah-HONK"
   playSwanCall(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
     if (this.playSample('swan', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const dur = 0.55;
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    const baseF = 460 * pr;
-    osc.frequency.setValueAtTime(baseF, t);
-    osc.frequency.linearRampToValueAtTime(baseF * 1.18, t + 0.12);
-    osc.frequency.exponentialRampToValueAtTime(baseF * 0.88, t + dur);
-
-    const f1 = this.ctx.createBiquadFilter();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(940 * pr, t);
-    f1.Q.setValueAtTime(3.2, t);
-
-    const f2 = this.ctx.createBiquadFilter();
-    f2.type = 'bandpass';
-    f2.frequency.setValueAtTime(1860 * pr, t);
-    f2.Q.setValueAtTime(3.8, t);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.01, t);
-    gain.gain.linearRampToValueAtTime(0.36, t + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-    osc.connect(f1);
-    osc.connect(f2);
-    f1.connect(gain);
-    f2.connect(gain);
-    gain.connect(this.getDestination());
-    this.registerVoice(gain, 6, dur);
-
-    osc.start(t);
-    osc.stop(t + dur);
+    const pitch = this.animalPitch(pitchRatio);
+    [{ delay: 0, level: 1.4, pitch: 1 }, { delay: 0.5, level: 1.2, pitch: 0.95 }].forEach((call) => {
+      this.playCall({
+        delay: call.delay, duration: 0.34, pitch: pitch * call.pitch, level: call.level,
+        f0: [[0, 330], [0.22, 345], [0.3, 470], [0.7, 455], [1, 380]],
+        amp: [[0, 0], [0.08, 0.6], [0.28, 0.7], [0.35, 1], [0.75, 0.8], [1, 0]],
+        bright: 3800,
+        formants: [
+          { f: 900, q: 5, gain: 1 },
+          { f: 1750, q: 6, gain: 0.8 },
+          { f: 2900, q: 7, gain: 0.4 }
+        ],
+        jitter: 0.012, roughness: 0.18, breath: 0.05, send: 0.15
+      });
+    });
   }
 
   // 8. Kanha's Silver Ankle Bells (Ghungroo Chham-Chham)
@@ -1004,106 +904,73 @@ class ToddlerAudio {
     });
   }
 
-  // 8b. Vrindavan Parrot (Shuka / Tota - Vidhya 42)
-  // Features: Crisp metallic double chirps: "Mithu! Mithu!" with syrinx harmonics.
+  // 8b. Parrot (Shuka / Tota): three harsh, rasping squawks
   playShukaCall(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
     if (this.playSample('parrot', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-
-    [0, 0.16].forEach((st) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(1550 * pr, t + st);
-      osc.frequency.exponentialRampToValueAtTime(2700 * pr, t + st + 0.07);
-      osc.frequency.exponentialRampToValueAtTime(1700 * pr, t + st + 0.13);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(2400 * pr, t + st);
-      filter.Q.setValueAtTime(3.5, t + st);
-
-      gain.gain.setValueAtTime(0.01, t + st);
-      gain.gain.linearRampToValueAtTime(0.32, t + st + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + st + 0.14);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.getDestination());
-      osc.start(t + st);
-      osc.stop(t + st + 0.15);
+    const pitch = this.animalPitch(pitchRatio);
+    [0, 0.27, 0.54].forEach((delay, i) => {
+      this.playCall({
+        delay: delay, duration: 0.2, pitch: pitch * (1 - i * 0.03), level: 1.0 - i * 0.12,
+        f0: [[0, 1900], [0.25, 2900], [0.7, 2700], [1, 2000]],
+        amp: [[0, 0], [0.08, 1], [0.7, 0.8], [1, 0]],
+        bright: 7000,
+        formants: [
+          { f: 2600, q: 3, gain: 1 },
+          { f: 4200, q: 4, gain: 0.7 }
+        ],
+        jitter: 0.03, jitterHz: 25, roughness: 0.15,
+        tremoloHz: 75, tremoloDepth: 0.7, breath: 0.15, breathFrom: 1500, send: 0.12, priority: 5
+      });
     });
   }
 
-  // 8c. Gentle Forest Deer (Mriga Bleat)
+  // 8c. Deer (Mriga): the spotted deer's sharp, high alarm call, twice
   playDeerCall(pitchRatio) {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(15);
     if (this.playSample('deer', pitchRatio)) return;
-
-    const pr = (typeof pitchRatio === 'number' && pitchRatio > 0.2 && pitchRatio < 5) ? pitchRatio : 1.0;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(420 * pr, t);
-    osc.frequency.linearRampToValueAtTime(540 * pr, t + 0.15);
-    osc.frequency.exponentialRampToValueAtTime(380 * pr, t + 0.45);
-
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(950, t);
-    filter.Q.setValueAtTime(3.0, t);
-
-    gain.gain.setValueAtTime(0.01, t);
-    gain.gain.linearRampToValueAtTime(0.3, t + 0.1);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.getDestination());
-    osc.start(t);
-    osc.stop(t + 0.48);
+    const pitch = this.animalPitch(pitchRatio);
+    [{ delay: 0, level: 1.3 }, { delay: 0.5, level: 1.1 }].forEach((call) => {
+      this.playCall({
+        delay: call.delay, duration: 0.24, pitch: pitch, level: call.level,
+        f0: [[0, 700], [0.15, 1250], [0.5, 1150], [1, 650]],
+        amp: [[0, 0], [0.06, 1], [0.5, 0.8], [1, 0]],
+        bright: 5000,
+        formants: [
+          { f: 1300, q: 4, gain: 1 },
+          { f: 2600, q: 5, gain: 0.7 }
+        ],
+        jitter: 0.015, roughness: 0.08, breath: 0.06, send: 0.2, priority: 5
+      });
+    });
   }
 
-  // 8d. Playful Vrindavan Monkey (Vanar Chatter & Giggle)
+  // 8d. Monkey (Vanar): a quick run of sharp chattering barks that drops in pitch
   playMonkeySound() {
     if (this.isMuted || !this.ctx) return;
     this.ensureContext();
     this.vibrate(18);
     if (this.playSample('monkey')) return;
-
-    const t = this.ctx.currentTime;
-    // Rapid staccato vocal chattering "Whoop! Whoop! Khee-khee!"
-    [0, 0.09, 0.19].forEach((st, idx) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(520 + idx * 90, t + st);
-      osc.frequency.exponentialRampToValueAtTime(840 + idx * 110, t + st + 0.06);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1250, t + st);
-      filter.Q.setValueAtTime(2.8, t + st);
-
-      gain.gain.setValueAtTime(0.01, t + st);
-      gain.gain.linearRampToValueAtTime(0.26, t + st + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + st + 0.08);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.getDestination());
-      osc.start(t + st);
-      osc.stop(t + st + 0.09);
-    });
+    const pitch = this.animalPitch(1);
+    for (let i = 0; i < 6; i++) {
+      const drop = (1.1 - i * 0.045) * (0.97 + Math.random() * 0.06);
+      this.playCall({
+        delay: i * 0.12 + Math.random() * 0.015, duration: 0.085, pitch: pitch * drop, level: 1.3 - i * 0.08,
+        f0: [[0, 650], [0.3, 1050], [1, 600]],
+        amp: [[0, 0], [0.12, 1], [0.6, 0.8], [1, 0]],
+        bright: 5500,
+        formants: [
+          { f: 1200, q: 3, gain: 1 },
+          { f: 2500, q: 4, gain: 0.8 }
+        ],
+        jitter: 0.03, jitterHz: 25, roughness: 0.15,
+        tremoloHz: 60, tremoloDepth: 0.5, breath: 0.2, send: 0.12, priority: 5
+      });
+    }
   }
 
   playMonkeyChatter() {
