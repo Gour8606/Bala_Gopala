@@ -2002,10 +2002,17 @@ class ToddlerApp {
         const request = root.requestFullscreen || root.webkitRequestFullscreen;
         if (!request) return;
         const result = request.call(root);
-        if (result && typeof result.catch === 'function') {
-          result.catch((err) => console.warn('Fullscreen request error:', err));
+        if (result && typeof result.then === 'function') {
+          result.then(() => {
+            if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+              navigator.keyboard.lock(['Home', 'End', 'PageUp', 'PageDown', 'BrowserHome', 'BrowserBack']).catch(() => {});
+            }
+          }).catch((err) => console.warn('Fullscreen request error:', err));
         }
       } else {
+        if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+          try { navigator.keyboard.unlock(); } catch (e) {}
+        }
         const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
         if (exit) exit.call(doc);
       }
