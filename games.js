@@ -833,63 +833,63 @@ class PeekabooGame {
           <div class="soundboard-grid">
             <button class="sound-card-btn" id="snd-cow" title="Cow Hambaaa">
               <span class="snd-icon">🐮</span>
-              <span class="snd-label">Gau Mata</span>
-              <span class="snd-tag">Mooo!</span>
+              <span class="snd-label">${lang === 'hi' ? 'गऊ माता' : 'Gau Mata'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'हम्बा!' : 'Mooo!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-calf" title="Calf Maaa">
               <span class="snd-icon">🐄</span>
-              <span class="snd-label">Bachhda</span>
-              <span class="snd-tag">Baby Moo</span>
+              <span class="snd-label">${lang === 'hi' ? 'बछड़ा' : 'Calf'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'म्हाँ!' : 'Baby Moo'}</span>
             </button>
             <button class="sound-card-btn" id="snd-peacock" title="Peacock Pee-Hu">
               <span class="snd-icon">🦚</span>
-              <span class="snd-label">Mayur</span>
-              <span class="snd-tag">Pee-Hu!</span>
+              <span class="snd-label">${lang === 'hi' ? 'मोर' : 'Peacock'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'पी-हू!' : 'Pee-Hu!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-elephant" title="Gajaraj Trumpet">
               <span class="snd-icon">🐘</span>
-              <span class="snd-label">Gajaraj</span>
-              <span class="snd-tag">Trumpet!</span>
+              <span class="snd-label">${lang === 'hi' ? 'हाथी' : 'Elephant'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'चिंघाड़!' : 'Trumpet!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-koel" title="Koel Cuckoo">
               <span class="snd-icon">🐦</span>
-              <span class="snd-label">Koel</span>
-              <span class="snd-tag">Koo-Hoo!</span>
+              <span class="snd-label">${lang === 'hi' ? 'कोयल' : 'Koel'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'कू-हू!' : 'Koo-Hoo!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-ghungroo" title="Kanha Footsteps">
               <span class="snd-icon">👣</span>
-              <span class="snd-label">Ghungroo</span>
-              <span class="snd-tag">Chham-Chham</span>
+              <span class="snd-label">${lang === 'hi' ? 'घुँघरू' : 'Ghungroo'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'छम-छम!' : 'Chham-Chham'}</span>
             </button>
             <button class="sound-card-btn" id="snd-parrot" title="Vrindavan Parrot (Shuka)">
               <span class="snd-icon">🦜</span>
-              <span class="snd-label">Shuka (Tota)</span>
-              <span class="snd-tag">Mithu-Mithu!</span>
+              <span class="snd-label">${lang === 'hi' ? 'तोता' : 'Parrot'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'मिट्ठू-मिट्ठू!' : 'Mithu-Mithu!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-deer" title="Vrindavan Deer (Mriga)">
               <span class="snd-icon">🦌</span>
-              <span class="snd-label">Mriga</span>
-              <span class="snd-tag">Bleat!</span>
+              <span class="snd-label">${lang === 'hi' ? 'हिरण' : 'Deer'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'में-में!' : 'Bleat!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-monkey" title="Playful Monkey (Vanar)">
               <span class="snd-icon">🐒</span>
-              <span class="snd-label">Vanar</span>
-              <span class="snd-tag">Khee-Khee!</span>
+              <span class="snd-label">${lang === 'hi' ? 'बन्दर' : 'Monkey'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'खी-खी!' : 'Khee-Khee!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-goat" title="Gentle Goat (Bakri)">
               <span class="snd-icon">🐐</span>
-              <span class="snd-label">Bakri</span>
-              <span class="snd-tag">Mê-ê-h!</span>
+              <span class="snd-label">${lang === 'hi' ? 'बकरी' : 'Goat'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'में-एँ!' : 'Meh-eh!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-horse" title="Royal Horse (Ashwa)">
               <span class="snd-icon">🐴</span>
-              <span class="snd-label">Ashwa</span>
-              <span class="snd-tag">Neigh!</span>
+              <span class="snd-label">${lang === 'hi' ? 'घोड़ा' : 'Horse'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'हिन-हिन!' : 'Neigh!'}</span>
             </button>
             <button class="sound-card-btn" id="snd-swan" title="Sacred Swan (Hamsa)">
               <span class="snd-icon">🪿</span>
-              <span class="snd-label">Hamsa</span>
-              <span class="snd-tag">Honk!</span>
+              <span class="snd-label">${lang === 'hi' ? 'हंस' : 'Swan'}</span>
+              <span class="snd-tag">${lang === 'hi' ? 'क्वैं-क्वैं!' : 'Honk!'}</span>
             </button>
           </div>
         </div>
@@ -1592,7 +1592,9 @@ class XylophoneGame {
       window.toddlerAudio.playBansuri(keyData.freq);
     }
 
-    if (window.ToddlerRewards) {
+    // The sticker is for playing a little tune, not for a single touch
+    this.notesPlayed = (this.notesPlayed || 0) + 1;
+    if (this.notesPlayed >= 8 && window.ToddlerRewards) {
       window.ToddlerRewards.award('bansuri_vadak');
     }
 
@@ -2546,7 +2548,9 @@ class SparkleCanvasGame {
     if (stampObj) {
       this.drawStamp(pt.x, pt.y, stampObj.emoji);
       window.toddlerAudio.playTempleBell(987.77);
-      if (window.ToddlerRewards) {
+      // A rangoli takes a few stamps before it earns its sticker
+      this.stampsPlaced = (this.stampsPlaced || 0) + 1;
+      if (this.stampsPlaced >= 5 && window.ToddlerRewards) {
         window.ToddlerRewards.award('rangoli_shilpi');
       }
     }
@@ -3866,7 +3870,7 @@ class PrakritiGame {
         <!-- Bottom Section: Montessori Sensorial 4-Color Flower Sorting -->
         <section class="prakriti-sorting-zone">
           <div class="sorting-header-bar">
-            <span class="sorting-title">🌸 ${lang === 'hi' ? 'पुष्प वर्ण संगम (Montessori Color Sorting)' : 'Sacred Flower Color Sorting'}</span>
+            <span class="sorting-title">🌸 ${lang === 'hi' ? 'पुष्प वर्ण संगम: रंग मिलाओ!' : 'Sacred Flower Color Sorting'}</span>
             <span class="sorting-counter-pill" id="flower-counter-pill">🧺 ${this.sortedCount} / ${this.totalToCollect}</span>
           </div>
 
@@ -4343,13 +4347,14 @@ class DhyanaGame {
             <div class="breathing-cue-label" id="breathing-cue-label">
               ${lang === 'hi' ? 'श्वास लें (Inhale) 🌸' : 'Breathe In 🌸'}
             </div>
+            <div class="breath-count-row" id="breath-count-row"></div>
           </div>
         </section>
 
         <!-- Bottom Emotional Literacy Cards Tray (IB PYP "Who We Are") -->
         <section class="navarasa-tray-zone">
           <div class="navarasa-header-bar">
-            <span class="navarasa-title">🕊️ ${lang === 'hi' ? 'नवरस भाव बोध (Emotional Literacy)' : 'Sacred Feelings & Emotional Literacy'}</span>
+            <span class="navarasa-title">🕊️ ${lang === 'hi' ? 'नवरस भाव: आज मन कैसा है?' : 'Sacred Feelings: How Do You Feel?'}</span>
           </div>
           <div class="navarasa-cards-tray">
             ${this.emotions.map(emo => {
@@ -4493,12 +4498,15 @@ class DhyanaGame {
     }
   }
 
+  // Three dots under the lotus fill as the child completes calm breaths
+  updateBreathDots() {
+    const row = this.container.querySelector('#breath-count-row');
+    if (row) row.innerHTML = GamePlayKit.progressDots(Math.min(this.breathsDone || 0, 3), 3);
+  }
+
   startBreathingEngine() {
     if (this.breathCycleTimer) clearTimeout(this.breathCycleTimer);
-
-    if (window.ToddlerRewards) {
-      window.ToddlerRewards.award('shanti_yogi');
-    }
+    this.updateBreathDots();
 
     let phaseIndex = 0;
     // 3 Phases: Inhale (4s), Hold (2s), Exhale (4s) -> Total 10s cycle
@@ -4560,7 +4568,17 @@ class DhyanaGame {
       const cur = phases[phaseIndex];
       applyPhase(cur);
       phaseIndex = (phaseIndex + 1) % phases.length;
-      this.breathCycleTimer = this.timers.later(runNext, cur.dur);
+      this.breathCycleTimer = this.timers.later(() => {
+        // A breath is complete when its exhale ends; three calm breaths earn the sticker
+        if (cur.name === 'out') {
+          this.breathsDone = (this.breathsDone || 0) + 1;
+          this.updateBreathDots();
+          if (this.breathsDone === 3) {
+            GamePlayKit.celebrateRound('shanti_yogi', { hi: 'बहुत सुन्दर! तीन शान्त श्वास पूरी हुईं!', en: 'Beautiful! Three calm breaths done!' });
+          }
+        }
+        runNext();
+      }, cur.dur);
     };
 
     runNext();
@@ -4901,6 +4919,8 @@ class PanchaBhutaGame {
     this.container = container;
     this.timers = new GameTimers();
     this.currentElementId = 'prithvi';
+    // Elements the child has explored; the one shown on opening counts as seen
+    this.explored = { prithvi: true };
     this.mashIndex = 0;
 
     // 5 Sacred Great Elements (Vedic Natural Philosophy & IB PYP)
@@ -5055,7 +5075,7 @@ class PanchaBhutaGame {
         <!-- Bottom Element Navigation Selector (5 Sacred Pills) -->
         <section class="bhuta-tray-zone">
           <div class="bhuta-tray-header">
-            <span class="bhuta-tray-title">🌿 ${lang === 'hi' ? 'पंच महाभूत (IB PYP "Sharing the Planet")' : 'The 5 Sacred Elements (Pancha Maha Bhuta)'}</span>
+            <span class="bhuta-tray-title">🌿 ${lang === 'hi' ? 'पंच महाभूत: पाँचों तत्व देखो!' : 'The 5 Sacred Elements: Explore Them All!'}</span>
           </div>
 
           <div class="bhuta-elements-tray">
@@ -5069,6 +5089,7 @@ class PanchaBhutaGame {
                         style="--elem-color: ${elem.accentColor};">
                   <span class="bhuta-pill-icon">${elem.icon}</span>
                   <span class="bhuta-pill-title">${title.split(' ')[0]}</span>
+                  ${this.explored && this.explored[elem.id] ? '<span class="explored-star" aria-hidden="true">⭐</span>' : ''}
                 </button>
               `;
             }).join('')}
@@ -5115,11 +5136,15 @@ class PanchaBhutaGame {
     if (!elem) return;
 
     this.currentElementId = elemId;
+    // The sticker is for meeting all five elements; a star marks each one explored
+    if (!this.explored) this.explored = {};
+    const wasComplete = Object.keys(this.explored).length >= this.elements.length;
+    this.explored[elemId] = true;
     this.render();
     this.bindBhutaEvents();
 
-    if (window.ToddlerRewards) {
-      window.ToddlerRewards.award('pancha_bhuta');
+    if (!wasComplete && Object.keys(this.explored).length >= this.elements.length && window.ToddlerRewards) {
+      this.timers.later(() => window.ToddlerRewards.award('pancha_bhuta'), 2200);
     }
 
     if (typeof elem.sound === 'function') elem.sound();
@@ -5371,7 +5396,10 @@ class UtsavaGame {
 
   triggerFestivalAction() {
     const festId = this.currentFestivalId;
-    if (window.ToddlerRewards) {
+    // The sticker is for celebrating two different festivals
+    if (!this.festivalsCelebrated) this.festivalsCelebrated = {};
+    this.festivalsCelebrated[festId] = true;
+    if (Object.keys(this.festivalsCelebrated).length >= 2 && window.ToddlerRewards) {
       window.ToddlerRewards.award('utsav_ananda');
     }
 
@@ -5747,7 +5775,10 @@ class VadyaGame {
     if (typeof inst.sound === 'function') {
       inst.sound();
     }
-    if (window.ToddlerRewards) {
+    // The sticker is for playing three different instruments
+    if (!this.instrumentsPlayed) this.instrumentsPlayed = {};
+    this.instrumentsPlayed[inst.id] = true;
+    if (Object.keys(this.instrumentsPlayed).length >= 3 && window.ToddlerRewards) {
       window.ToddlerRewards.award('naad_brahma');
     }
   }
@@ -5819,8 +5850,8 @@ class PatternMalaGame {
     const lang = GamePlayKit.lang();
     const lvl = this.round[this.roundIdx];
     const headerTitle = lang === 'hi'
-      ? '📿 माला क्रम (Montessori Pattern): अगला मोती चुनकर माला पूरी करें!'
-      : '📿 Pattern Mala (Montessori Logic): Pick the Next Bead to Complete the Garland!';
+      ? '📿 माला क्रम: अगला मोती चुनकर माला पूरी करें!'
+      : '📿 Pattern Mala: Pick the Next Bead to Complete the Garland!';
 
     this.container.innerHTML = `
       <div class="game-pattern vedic-theme">
@@ -5964,8 +5995,8 @@ class DinacharyaGame {
   render() {
     const lang = GamePlayKit.lang();
     const headerTitle = lang === 'hi'
-      ? '🌞 कान्हा की दिनचर्या (Practical Life): बताओ, अब क्या करना है?'
-      : '🌞 Daily Routine (Montessori Practical Life): What Comes Next?';
+      ? '🌞 कान्हा की दिनचर्या: बताओ, अब क्या करना है?'
+      : '🌞 Kanha\'s Day: What Comes Next?';
     const allDone = this.currentStep >= this.steps.length;
 
     this.container.innerHTML = `
@@ -6150,8 +6181,8 @@ class HabitatGame {
     const lang = GamePlayKit.lang();
     const creature = this.current();
     const headerTitle = lang === 'hi'
-      ? '🏞️ प्रकृति आवास (IB Inquiry): यह मित्र कहाँ रहता है?'
-      : '🏞️ Habitat Inquiry (Sharing the Planet): Where Does This Friend Live?';
+      ? '🏞️ प्रकृति आवास: यह मित्र कहाँ रहता है?'
+      : '🏞️ Habitats: Where Does This Friend Live?';
 
     this.container.innerHTML = `
       <div class="game-habitat vedic-theme">
@@ -6302,8 +6333,8 @@ class BalaYogaGame {
     const lang = GamePlayKit.lang();
     const pose = this.poses[this.poseIdx % this.poses.length];
     const headerTitle = lang === 'hi'
-      ? '🤸 बाल योग (NEP पंचकोश): कान्हा के साथ प्यारे योगासन करें!'
-      : '🤸 Bala Yoga (NEP Panchakosha): Stretch & Breathe with Kanha!';
+      ? '🤸 बाल योग: कान्हा के साथ प्यारे योगासन करें!'
+      : '🤸 Bala Yoga: Stretch & Breathe with Kanha!';
 
     this.container.innerHTML = `
       <div class="game-yoga vedic-theme">
@@ -6486,8 +6517,8 @@ class RituChakraGame {
     const lang = GamePlayKit.lang();
     const s = this.seasons[this.activeIdx % this.seasons.length];
     const headerTitle = lang === 'hi'
-      ? '🌦️ ऋतु चक्र (Waldorf Seasons): भारत की ६ पावन ऋतुएं जानें!'
-      : '🌦️ Ritu-Chakra (Waldorf Rhythm): Explore the 6 Sacred Seasons!';
+      ? '🌦️ ऋतु चक्र: भारत की ६ पावन ऋतुएं जानें!'
+      : '🌦️ Ritu-Chakra: Explore the 6 Sacred Seasons!';
 
     this.container.innerHTML = `
       <div class="game-ritu vedic-theme">
@@ -6567,8 +6598,8 @@ class KolamSymmetryGame {
   render() {
     const lang = GamePlayKit.lang();
     const headerTitle = lang === 'hi'
-      ? '💠 दिव्य कोलम (Reggio Symmetry): एक ओर छूएं और चारों ओर समान सजावट देखें!'
-      : '💠 Divya Kolam (Reggio Symmetry): Tap Any Dot to Mirror Sacred Symmetry!';
+      ? '💠 दिव्य कोलम: एक बिन्दु छूएं, चारों ओर सजावट देखें!'
+      : '💠 Divya Kolam: Tap a Dot and Watch It Mirror!';
 
     this.container.innerHTML = `
       <div class="game-kolam vedic-theme">
@@ -6757,8 +6788,8 @@ class SanskaraValuesGame {
     const lang = GamePlayKit.lang();
     const sc = this.current();
     const headerTitle = lang === 'hi'
-      ? '💖 दिव्य संस्कार (Charlotte Mason Habits): सही और दयालु विकल्प चुनें!'
-      : '💖 Divya Sanskara (Kindness & Values): Choose the Loving Action!';
+      ? '💖 दिव्य संस्कार: सही और दयालु विकल्प चुनें!'
+      : '💖 Divya Sanskara: Choose the Loving Action!';
 
     this.container.innerHTML = `
       <div class="game-sanskara vedic-theme">
@@ -6889,8 +6920,8 @@ class MandirBuilderGame {
   render() {
     const lang = GamePlayKit.lang();
     const headerTitle = lang === 'hi'
-      ? '🛕 मन्दिर शिल्प (Froebel Geometry): नीचे से ऊपर, सही आकार जोड़कर मन्दिर बनाएं!'
-      : '🛕 Mandir Builder (Froebel Geometry): Build the Temple from the Ground Up!';
+      ? '🛕 मन्दिर शिल्प: नीचे से ऊपर, आकार जोड़कर मन्दिर बनाएं!'
+      : '🛕 Mandir Builder: Build the Temple from the Ground Up!';
     const isComplete = this.builtCount >= this.parts.length;
 
     // Render built parts from top to bottom inside the temple stage

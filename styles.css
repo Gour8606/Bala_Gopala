@@ -6474,3 +6474,66 @@ button:focus-visible {
   .smriti-grid { gap: 10px; }
   .smriti-card-face { font-size: 2.3rem; }
 }
+
+/* ==========================================================================
+   Release 5.5: polish for the existing games
+   ========================================================================== */
+/* A star marks each element already explored (Pancha Bhuta) */
+.bhuta-pill-btn { position: relative; }
+.explored-star {
+  position: absolute;
+  top: -9px;
+  right: -6px;
+  font-size: 1rem;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2));
+}
+/* Dhyana: three dots fill as calm breaths are completed */
+.breath-count-row .round-progress { margin-top: 8px; }
+
+/* Matki Tower: the question, progress dots and reset button no longer collide */
+.selection-tray-header {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.selection-tray-header .tray-title { flex: 1 1 auto; min-width: 0; }
+.selection-tray-header .round-progress { margin-top: 0; flex: 0 0 auto; }
+.selection-tray-header .reset-tower-btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* Aarti: the header never grows wider than the screen */
+.aarti-header {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+@media (max-width: 600px) {
+  .aarti-header h2 { font-size: 1.02rem; padding: 6px 14px; }
+  .aarti-guide-circle { font-size: 0.8rem; position: relative; z-index: 6; }
+  /* The incense stands beside the thali instead of across its hint */
+  .aarti-stage-area { width: 100%; }
+  .altar-bell-rope { left: 5%; top: 6px; }
+  .altar-shankha-wrap { right: 5%; top: 10px; }
+  .altar-agarbatti-wrap { right: 3%; bottom: 84px; }
+  .aarti-flower-taps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 4px;
+  }
+  .aarti-sprinkle-btn { font-size: 0.92rem; padding: 8px 6px; white-space: nowrap; }
+
+  /* Dinacharya: the whole day fits in one row so the choices stay on screen */
+  .dinacharya-timeline { gap: 6px; flex-wrap: nowrap; width: 100%; }
+  .dinacharya-slot { width: auto; flex: 1 1 0; min-width: 0; padding: 6px 2px; border-width: 3px; border-radius: 16px; gap: 2px; }
+  .dinacharya-slot .dinacharya-icon { font-size: 1.7rem; }
+  .dinacharya-slot .dinacharya-title { font-size: 0.62rem; line-height: 1.15; overflow-wrap: anywhere; }
+  .dinacharya-slot .dinacharya-status { font-size: 0.85rem; }
+  .dinacharya-tray { gap: 8px; padding: 10px 6px; margin-top: 6px; }
+  .dinacharya-tray .dinacharya-card { width: 104px; padding: 10px 6px; }
+  .dinacharya-tray .dinacharya-icon { font-size: 2.1rem; }
+  .pattern-header h2, .dinacharya-header h2, .habitat-header h2 { font-size: 1.08rem; padding: 8px 14px; }
+}

@@ -467,6 +467,18 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   smriti.cards = smriti.buildDeck(3);
   assert(smriti.cards.every((card, idx) => { const p = smriti.partnerOf(idx); return p !== idx && p !== -1 && smriti.cards[p].symbol.id === card.symbol.id; }), 'Smriti Jodi: every card has exactly one partner');
 
+  // Stickers in the open-ended games are earned by doing the activity, not by the first touch
+  ['bansuri_vadak', 'rangoli_shilpi', 'pancha_bhuta', 'utsav_ananda', 'naad_brahma'].forEach((id) => {
+    const at = gamesCode.indexOf("award('" + id + "')");
+    const guard = gamesCode.slice(at - 170, at);
+    assert(at !== -1 && />= (?:\d|this\.\w+\.length)/.test(guard), `Sticker '${id}' needs more than a single touch`);
+  });
+  const breathBody = gamesCode.slice(gamesCode.indexOf('  startBreathingEngine() {'), gamesCode.indexOf("  handleAnyKey(key) {", gamesCode.indexOf('  startBreathingEngine() {')));
+  assert(/this\.breathsDone === 3/.test(breathBody) && breathBody.indexOf("'shanti_yogi'") > breathBody.indexOf("cur.name === 'out'"), 'Dhyana: the sticker comes after three completed breaths, not on opening');
+  assert(gamesCode.includes('this.explored = { prithvi: true };') && gamesCode.includes('explored-star'), 'Pancha Bhuta: tracks and marks which elements have been explored');
+  assert(!/\((?:IB |NEP|Montessori|Reggio|Charlotte|Froebel|Waldorf)[^)]*\)[^'\n]*'/.test(gamesCode.split('\n').filter((l) => !/^\s*\/\//.test(l) && !/^\s*<!--/.test(l)).join('\n')), 'Child-facing game titles carry no curriculum jargon');
+  assert(!/<span class="snd-label">[A-Za-z]/.test(gamesCode), 'Gau-Seva soundboard labels follow the chosen language');
+
   // Timers and hints
   const timers = new G.GameTimers();
   let fired = 0;
@@ -601,7 +613,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.4'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.5'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

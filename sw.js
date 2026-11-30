@@ -8,7 +8,7 @@
  * Bump CACHE_VERSION together with the ?v= query strings in index.html.
  */
 
-const CACHE_VERSION = '5.4';
+const CACHE_VERSION = '5.5';
 const CACHE_NAME = 'bala-gopala-v' + CACHE_VERSION;
 const ASSETS_TO_CACHE = [
   './',
