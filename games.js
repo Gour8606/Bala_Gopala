@@ -2515,44 +2515,65 @@ class SparkleCanvasGame {
     this.canvas.addEventListener('pointercancel', (e) => this.handlePointerUp(e));
   }
 
+  // The whole drawing lives in this.art, a backing canvas as wide and as tall as
+  // the largest stage seen so far. The visible canvas is its centred window, so
+  // turning the phone only changes how much of the drawing shows: turning it
+  // back brings every stroke back, and the mandala centre stays the centre.
   resizeCanvas() {
     if (!this.canvas) return;
-    const oldWidth = this.canvas.width;
-    const oldHeight = this.canvas.height;
-
-    // Preserve existing toddler artwork across orientation change or window resize
-    let backupCanvas = null;
-    if (oldWidth > 0 && oldHeight > 0) {
-      backupCanvas = document.createElement('canvas');
-      backupCanvas.width = oldWidth;
-      backupCanvas.height = oldHeight;
-      const bCtx = backupCanvas.getContext('2d');
-      if (bCtx) {
-        bCtx.drawImage(this.canvas, 0, 0);
-      }
-    }
+    // Save what is on screen into the backing canvas before the size changes
+    if (this.hasSized) this.saveToArt();
 
     // The canvas is as big as the stage it sits in (not the window), so a stroke lands under the finger
     this.canvas.width = Math.max(1, Math.round(this.canvas.clientWidth));
     this.canvas.height = Math.max(1, Math.round(this.canvas.clientHeight));
+    this.hasSized = true;
     this.fillBackground();
 
-    if (backupCanvas && this.ctx) {
-      this.ctx.drawImage(backupCanvas, 0, 0, Math.min(oldWidth, this.canvas.width), Math.min(oldHeight, this.canvas.height));
+    if (this.art) {
+      this.growArt(this.canvas.width, this.canvas.height);
+      this.ctx.drawImage(this.art, -Math.round((this.art.width - this.canvas.width) / 2), -Math.round((this.art.height - this.canvas.height) / 2));
     }
   }
 
-  fillBackground() {
-    this.ctx.fillStyle = '#0F172A';
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  // Makes the backing canvas at least w x h, keeping its drawing centred
+  growArt(w, h) {
+    const old = this.art;
+    if (old && old.width >= w && old.height >= h) return;
+    const art = document.createElement('canvas');
+    art.width = Math.max(w, old ? old.width : 0);
+    art.height = Math.max(h, old ? old.height : 0);
+    const aCtx = art.getContext('2d');
+    if (!aCtx) return;
+    this.fillBackground(aCtx, art.width, art.height);
+    if (old) aCtx.drawImage(old, Math.round((art.width - old.width) / 2), Math.round((art.height - old.height) / 2));
+    this.art = art;
+  }
 
-    this.ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
+  saveToArt() {
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    if (w < 2 || h < 2) return;
+    this.growArt(w, h);
+    if (!this.art) return;
+    const aCtx = this.art.getContext('2d');
+    if (aCtx) aCtx.drawImage(this.canvas, Math.round((this.art.width - w) / 2), Math.round((this.art.height - h) / 2));
+  }
+
+  fillBackground(ctx, width, height) {
+    const c = ctx || this.ctx;
+    const w = width || this.canvas.width;
+    const h = height || this.canvas.height;
+    c.fillStyle = '#0F172A';
+    c.fillRect(0, 0, w, h);
+
+    c.fillStyle = 'rgba(254, 240, 138, 0.25)';
     for (let i = 0; i < 40; i++) {
-      const rx = (i * 101) % this.canvas.width;
-      const ry = (i * 137) % this.canvas.height;
-      this.ctx.beginPath();
-      this.ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
-      this.ctx.fill();
+      const rx = (i * 101) % w;
+      const ry = (i * 137) % h;
+      c.beginPath();
+      c.arc(rx, ry, 2.5, 0, Math.PI * 2);
+      c.fill();
     }
   }
 
@@ -2719,6 +2740,8 @@ class SparkleCanvasGame {
         requestAnimationFrame(fade);
       } else {
         this.fillBackground();
+        // The washed-away drawing must not come back on the next rotation
+        this.art = null;
       }
     };
     fade();

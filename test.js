@@ -541,6 +541,8 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   });
   assert(gamesCode.includes('inst.short[lang]') && gamesCode.includes('fest.short[lang]'), 'Instrument and festival buttons show their real short names, not "Mystic" or "Phoolon"');
 
+  const rangoliResize = gamesCode.slice(gamesCode.indexOf('  resizeCanvas() {'), gamesCode.indexOf('  fillBackground(ctx, width, height) {'));
+  assert(rangoliResize.includes('this.saveToArt()') && rangoliResize.includes('this.ctx.drawImage(this.art,') && /this\.art = null;/.test(gamesCode.slice(gamesCode.indexOf('  clearCanvas() {'))), 'Rangoli: turning the phone keeps the whole drawing (centred backing canvas); washing it clears that too');
   // Bala Yoga: four different poses per round from a larger library
   const yoga = new G.BalaYogaGame({});
   let yogaOk = yoga.allPoses.length >= 8 && yoga.allPoses.every((p) => p.id && p.icon && p.name.hi && p.name.en && p.cue.hi && p.cue.en) && new Set(yoga.allPoses.map((p) => p.id)).size === yoga.allPoses.length;
@@ -709,7 +711,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.10'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.11'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);
