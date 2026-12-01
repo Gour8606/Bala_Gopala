@@ -1120,6 +1120,8 @@ class ToddlerApp {
     if (this.currentGame && typeof this.currentGame.stop === 'function') {
       this.currentGame.stop();
     }
+    // Petals from the last game's celebration must not keep falling over this one
+    if (typeof CelebrationPetalShower !== 'undefined') CelebrationPetalShower.cancelAll();
 
     // A recorded guide belongs to the game being left
     if (window.toddlerAudio && window.toddlerAudio.stopVoiceClip) window.toddlerAudio.stopVoiceClip();
@@ -1471,8 +1473,20 @@ class ToddlerApp {
       this.initGameGuidance();
     }
     const gameKey = this.currentGameKey;
-    const phrase = this.gameGuidance[gameKey];
-    if (!phrase || !window.toddlerAudio) return;
+    const guidance = this.gameGuidance[gameKey];
+    if (!guidance || !window.toddlerAudio) return;
+
+    // A quiz game's current question ("Whose shadow is this?") follows the
+    // guidance in the same breath. Spoken separately, the two would cut each
+    // other off, since each new line cancels the one before.
+    const game = this.currentGame;
+    const prompt = (game && typeof game.openingPrompt === 'function') ? game.openingPrompt() : null;
+    const joinPrompt = (base) => {
+      if (!prompt) return base;
+      if (typeof prompt === 'string') return { hi: base.hi + ' ' + prompt, en: base.en + ' ' + prompt };
+      return { hi: base.hi + ' ' + (prompt.hi || prompt.en), en: base.en + ' ' + (prompt.en || prompt.hi) };
+    };
+    const phrase = joinPrompt(guidance);
 
     if (this.voiceHelpBtn) {
       this.voiceHelpBtn.classList.add('is-speaking');
@@ -1508,9 +1522,18 @@ class ToddlerApp {
       // The child may have moved to another game while the recording was being read
       if (this.currentGameKey !== gameKey) { finished(); return; }
       if (!buffer) { useSynthVoice(); return; }
+      const seqBefore = window.toddlerAudio._speechSeq;
       window.toddlerAudio.playVoiceClip(buffer, (played) => {
-        if (played) finished();
-        else useSynthVoice();
+        if (!played) { useSynthVoice(); return; }
+        finished();
+        // The recording covers only the guidance: ask the question after it, unless
+        // the game has already spoken something else or the child has moved on
+        if (!prompt) return;
+        setTimeout(() => {
+          if (this.currentGameKey === gameKey && window.toddlerAudio._speechSeq === seqBefore) {
+            window.toddlerAudio.speak(prompt);
+          }
+        }, 0);
       }, { protect: !isManualTap });
     });
   }

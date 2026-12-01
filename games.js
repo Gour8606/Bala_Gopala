@@ -197,6 +197,13 @@ const ToddlerRewards = {
   },
 
   award: function(id) {
+    if (!this.unlock(id)) return false;
+    this.announce(id);
+    return true;
+  },
+
+  // Saves the sticker at once, without the fanfare. Returns true if it is new.
+  unlock: function(id) {
     const list = this.getUnlocked();
     if (list.indexOf(id) !== -1) return false;
 
@@ -204,14 +211,17 @@ const ToddlerRewards = {
     if (typeof window !== 'undefined' && window.ToddlerPersistence) {
       window.ToddlerPersistence.set('unlocked_stickers', list);
     }
+    this.updateNavbarBadge();
+    return true;
+  },
 
+  // The toast and "New sticker!" voice for a sticker already unlocked
+  announce: function(id) {
     const sticker = this.stickers.find(function(s) { return s.id === id; });
     if (sticker) {
       this.showToast(sticker);
       this.playStickerSound(sticker);
-      this.updateNavbarBadge();
     }
-    return true;
   },
 
   updateNavbarBadge: function() {
@@ -355,6 +365,23 @@ const GamePlayKit = {
       window.toddlerAudio.playCelebration();
       window.toddlerAudio.speak(praise);
     }
+    return isNewSticker;
+  },
+
+  // A round is finished: the sticker is saved now, so leaving the game during the
+  // pause cannot lose it; the toast or praise follows after delayMs on the game's
+  // own timers, so it never plays over another game.
+  finishRound: function(timers, stickerId, praise, delayMs) {
+    const rewards = (typeof window !== 'undefined') ? window.ToddlerRewards : null;
+    const isNewSticker = rewards ? rewards.unlock(stickerId) : false;
+    timers.later(function() {
+      if (isNewSticker) {
+        rewards.announce(stickerId);
+      } else if (typeof window !== 'undefined' && window.toddlerAudio) {
+        window.toddlerAudio.playCelebration();
+        window.toddlerAudio.speak(praise);
+      }
+    }, delayMs || 0);
     return isNewSticker;
   }
 };
@@ -627,6 +654,8 @@ class BubbleGame {
     el.dataset.kalaName = kala.name;
     el.dataset.symbol = symbol;
     el.dataset.type = isMatka ? 'matka' : 'bubble';
+    // A bubble keeps the kind it was born with, even after the child switches kind
+    el.dataset.cat = this.category;
 
     // Measured against the play area, not the window: with the sidebar open the area is narrower
     const areaWidth = area.clientWidth || window.innerWidth;
@@ -669,17 +698,18 @@ class BubbleGame {
     const cy = rect.top + rect.height / 2;
     const symbol = el.dataset.symbol;
     const isMatka = el.dataset.type === 'matka';
+    const cat = el.dataset.cat || this.category;
 
-    if (this.category === 'numbers') {
+    if (cat === 'numbers') {
       // Clear spoken number pronunciation without drowning it in pop tones
       const hiNums = ['एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ', 'दस'];
       const nIdx = parseInt(symbol, 10);
       const spokenNum = (window.toddlerAudio.currentLanguage === 'hi' && hiNums[nIdx - 1]) ? hiNums[nIdx - 1] : symbol;
       window.toddlerAudio.speak(spokenNum);
-    } else if (this.category === 'letters') {
+    } else if (cat === 'letters') {
       // Clear spoken letter pronunciation without drowning it in pop tones
       window.toddlerAudio.speakLetter(symbol);
-    } else if (this.category === 'flowers') {
+    } else if (cat === 'flowers') {
       window.toddlerAudio.playAartiChimes();
       CelebrationPetalShower.shower();
     } else if (isMatka) {
@@ -702,7 +732,7 @@ class BubbleGame {
     if (countEl) countEl.textContent = `${counterLabel}: ${this.popCount}`;
 
     // A number or letter was just named aloud: a praise phrase here would cut it off
-    const namedAloud = (this.category === 'numbers' || this.category === 'letters');
+    const namedAloud = (cat === 'numbers' || cat === 'letters');
     if (this.popCount > 0 && this.popCount % 10 === 0) {
       window.toddlerAudio.playCelebration();
       window.toddlerAudio.playBabyGiggle();
@@ -1216,6 +1246,9 @@ class PeekabooGame {
 
     if (!isRevealed) {
       spot.classList.add('revealed');
+      // Peekaboo is a game of hiding again: the cover drops back after a while,
+      // so each friend can be found over and over
+      this.timers.later(() => spot.classList.remove('revealed'), 4500);
 
       const sounds = {
         krishna: () => {
@@ -1326,12 +1359,13 @@ class XylophoneGame {
             </button>
           </div>
 
+          ${this.mode === 'jaltarang' ? '' : `
           <button class="magic-melody-btn ${this.magicBhajanMode ? 'active' : ''}" id="magic-melody-toggle">
             ${helperLabel}
           </button>
           <button class="bhajan-select-btn" id="bhajan-select-btn" title="Switch Bhajan Melody">
             🎶 ${activeBhajanName}
-          </button>
+          </button>`}
         </div>
 
         <div class="drums-container">
@@ -1778,7 +1812,11 @@ class AartiGame {
       this.angle = deg;
       plate.style.transform = `rotate(${this.angle}deg) scale(1.06)`;
 
-      if (Math.random() < 0.12) {
+      // About one bell per quarter turn: on every move event (~60 a second)
+      // long bells would pile into a roar
+      const sinceBell = Date.now() - (this._lastPlateBellAt || 0);
+      if (sinceBell > 450) {
+        this._lastPlateBellAt = Date.now();
         window.toddlerAudio.playTempleBell(1046.5);
       }
     };
@@ -1896,7 +1934,9 @@ class AartiGame {
       this.isRotating = true;
       window.toddlerAudio.playAartiChimes();
       if (!this.isChantingAarti) {
-        this.timers.later(() => window.toddlerAudio.speak({ hi: "आरती कुंजबिहारी की! जय श्री कृष्णा!", en: "Aarti for Little Krishna!" }), 450);
+        // Name the aarti that is actually chosen in the picker
+        const chosen = this.currentAarti().title;
+        this.timers.later(() => window.toddlerAudio.speak({ hi: chosen.hi + '! जय श्री कृष्णा!', en: chosen.en + '! Jai Shri Krishna!' }), 450);
       }
       if (window.ToddlerRewards) {
         window.ToddlerRewards.award('aarti_bhakt');
@@ -2222,9 +2262,11 @@ class ShapeMatchGame {
           this.container.querySelectorAll('.target-slot').forEach(t => t.classList.remove('magnetic-active'));
           if (!ownTarget || ownTarget.classList.contains('matched')) return;
 
+          // A cancelled touch (the system took it over) is neither a tap nor a drop
+          if (ev.type === 'pointercancel') return;
           // A simple tap is the errorless mode for the youngest: the offering flies home
-          if (!isDragging || ev.type === 'pointercancel') {
-            if (!isDragging) this.matchShape(card, ownTarget);
+          if (!isDragging) {
+            this.matchShape(card, ownTarget);
             return;
           }
 
@@ -2571,7 +2613,10 @@ class SparkleCanvasGame {
     this.drawGoldenKumkumRibbon(prev.x, prev.y, curr.x, curr.y);
     this.pointers.set(e.pointerId, curr);
 
-    if (Math.random() < 0.15) {
+    // A chime every so often while drawing, however many fingers are on the canvas
+    const now = Date.now();
+    if (now - (this._lastChimeAt || 0) > 500) {
+      this._lastChimeAt = now;
       window.toddlerAudio.playAartiChimes();
     }
   }
@@ -2804,6 +2849,12 @@ class ShringarGame {
     const item = this.items.find(i => i.id === id);
     if (!item) return;
 
+    // A double-tap or a palm would put an item on and take it straight off again
+    const now = Date.now();
+    if (!this._lastToggleAt) this._lastToggleAt = {};
+    if (now - (this._lastToggleAt[id] || 0) < 600) return;
+    this._lastToggleAt[id] = now;
+
     if (this.adorned.has(id)) {
       this.adorned.delete(id);
       window.toddlerAudio.playTempleBell(880);
@@ -2845,8 +2896,13 @@ class ShringarGame {
         window.ToddlerRewards.award('kanha_shringar');
       }
 
-      if (this.adorned.size === this.items.length) {
-        this.timers.later(() => this.celebrateFullShringar(), 700);
+      if (this.adorned.size === this.items.length && !this._fullCelebrationPending) {
+        this._fullCelebrationPending = true;
+        this.timers.later(() => {
+          this._fullCelebrationPending = false;
+          // Only if Kanha is still fully adorned when the moment comes
+          if (this.adorned.size === this.items.length) this.celebrateFullShringar();
+        }, 700);
       }
     }
 
@@ -2948,11 +3004,20 @@ class CelebrationPetalShower {
     }
   }
 
+  // Petals are added to <body> over ~1.4 s. The app calls cancelAll() when it
+  // switches game, so no petals keep falling over the next one. A new shower
+  // within 1.2 s of the last is skipped: rapid taps would stack hundreds of petals.
   static shower() {
     if (typeof document === 'undefined') return;
+    const now = Date.now();
+    if (now - (CelebrationPetalShower._lastAt || 0) < 1200) return;
+    CelebrationPetalShower._lastAt = now;
+    const pending = CelebrationPetalShower._pending;
     const petals = ['🌸', '🪷', '🌼', '🌺', '🌹', '✨', '🍯'];
     for (let i = 0; i < 35; i++) {
-      setTimeout(() => {
+      const id = setTimeout(() => {
+        const at = pending.indexOf(id);
+        if (at !== -1) pending.splice(at, 1);
         const p = document.createElement('div');
         p.className = 'falling-vedic-petal';
         p.textContent = petals[Math.floor(Math.random() * petals.length)];
@@ -2965,9 +3030,19 @@ class CelebrationPetalShower {
           if (p.parentNode) p.parentNode.removeChild(p);
         }, 3800);
       }, i * 40);
+      pending.push(id);
     }
   }
+
+  static cancelAll() {
+    CelebrationPetalShower._pending.forEach((id) => clearTimeout(id));
+    CelebrationPetalShower._pending.length = 0;
+    CelebrationPetalShower._lastAt = 0;
+    CelebrationPetalShower.prototype.cleanup();
+  }
 }
+CelebrationPetalShower._pending = [];
+CelebrationPetalShower._lastAt = 0;
 
 // ==========================================================================
 // 8. DIVYA AKSHARA: ALPHABET, NUMBERS & NATURE SOUNDS (Vidhya 1: Akshara-Mushtika)
@@ -3183,9 +3258,23 @@ class AksharaGame {
       pool[i] = pool[j];
       pool[j] = tmp;
     }
-    this.quizOptions = pool.slice(0, 4);
-    this.quizTarget = this.quizOptions[Math.floor(Math.random() * this.quizOptions.length)];
+    // A child who cannot read yet finds the answer by its picture, so no two
+    // cards may share one (आ, ए and द are all 🪔), and the answer just found is
+    // not asked again straight away
+    var prev = this.quizTarget;
+    var seenIcons = {};
+    var options = [];
+    for (var k = 0; k < pool.length && options.length < 4; k++) {
+      if (seenIcons[pool[k].icon]) continue;
+      seenIcons[pool[k].icon] = true;
+      options.push(pool[k]);
+    }
+    this.quizOptions = options;
+    var candidates = options.filter(function(o) { return !prev || o.char !== prev.char; });
+    if (candidates.length === 0) candidates = options;
+    this.quizTarget = candidates[Math.floor(Math.random() * candidates.length)];
     this.quizSolved = false;
+    this.quizMisses = 0;
   }
 
   speakQuizPrompt() {
@@ -3382,6 +3471,13 @@ class AksharaGame {
         } else {
           qCard.classList.add('quiz-nudge');
           this.timers.later(() => qCard.classList.remove('quiz-nudge'), 600);
+          // From the second miss the right card glows, as in the other quiz games
+          this.quizMisses = (this.quizMisses || 0) + 1;
+          if (this.quizMisses >= 2) {
+            const rightIdx = this.quizOptions.indexOf(this.quizTarget);
+            const right = this.container.querySelector(`.akshara-quiz-card[data-qidx="${rightIdx}"]`);
+            if (right) right.classList.add('hint-glow');
+          }
           if (window.toddlerAudio) {
             window.toddlerAudio.triggerHaptic('light');
             const coach = lang === 'hi'
@@ -3427,9 +3523,12 @@ class AksharaGame {
       orb.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        // The celebration is for the moment the last orb is counted, not every tap after it
+        let countedLast = false;
         if (!orb.classList.contains('orb-counted')) {
           orb.classList.add('orb-counted');
           initTappedCount++;
+          countedLast = initTappedCount === initTotalCount;
         }
         orb.classList.add('orb-tapped');
         const countVal = parseInt(orb.dataset.count, 10);
@@ -3439,7 +3538,7 @@ class AksharaGame {
           const spokenNum = (window.toddlerAudio.currentLanguage === 'hi' && hiNums[countVal - 1]) ? hiNums[countVal - 1] : String(countVal);
           window.toddlerAudio.speak(spokenNum);
         }
-        if (initTappedCount >= initTotalCount) {
+        if (countedLast) {
           this.timers.later(() => {
             if (window.toddlerAudio) {
               window.toddlerAudio.triggerHaptic('celebration');
@@ -3622,9 +3721,12 @@ class AksharaGame {
           orb.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            // The celebration is for the moment the last orb is counted, not every tap after it
+            let countedLast = false;
             if (!orb.classList.contains('orb-counted')) {
               orb.classList.add('orb-counted');
               tappedCount++;
+              countedLast = tappedCount === totalCount;
             }
             orb.classList.add('orb-tapped');
             const countVal = parseInt(orb.dataset.count, 10);
@@ -3634,7 +3736,7 @@ class AksharaGame {
               const spokenNum = (window.toddlerAudio.currentLanguage === 'hi' && hiNums[countVal - 1]) ? hiNums[countVal - 1] : String(countVal);
               window.toddlerAudio.speak(spokenNum);
             }
-            if (tappedCount >= totalCount) {
+            if (countedLast) {
               this.timers.later(() => {
                 if (window.toddlerAudio) {
                   window.toddlerAudio.triggerHaptic('celebration');
@@ -3698,7 +3800,13 @@ class AksharaGame {
   handleAnyKey(key) {
     // In the quiz there is no letter card to show: a key press repeats the question
     if (this.mode === 'quiz') {
-      if (!this.quizSolved) this.speakQuizPrompt();
+      // Mashing would restart the question every quarter-second, so the child
+      // only ever heard its first word: let it finish before repeating it
+      const now = Date.now();
+      if (!this.quizSolved && now - (this._lastQuizPromptAt || 0) > 2500) {
+        this._lastQuizPromptAt = now;
+        this.speakQuizPrompt();
+      }
       return;
     }
     if (key && typeof key === 'string' && key.length === 1) {
@@ -3775,7 +3883,7 @@ class PrakritiGame {
       { id: 'rakta', colorName: { hi: 'रक्त (लाल)', en: 'Red (Rakta)' }, flower: { hi: 'गुलाब', en: 'Rose' }, hex: '#EF4444', icon: '🌹', basketClass: 'basket-red' },
       { id: 'pita', colorName: { hi: 'पीत (पीला)', en: 'Yellow (Pita)' }, flower: { hi: 'गेंदा', en: 'Marigold' }, hex: '#F59E0B', icon: '🌼', basketClass: 'basket-yellow' },
       { id: 'nila', colorName: { hi: 'नील (नीला)', en: 'Blue (Nila)' }, flower: { hi: 'नील कमल', en: 'Blue Lotus' }, hex: '#3B82F6', icon: '🪷', basketClass: 'basket-blue' },
-      { id: 'shveta', colorName: { hi: 'श्वेत (सफेद)', en: 'White (Shveta)' }, flower: { hi: 'मोगरा / चमेली', en: 'Jasmine' }, hex: '#F8FAFC', icon: '🤍', basketClass: 'basket-white' }
+      { id: 'shveta', colorName: { hi: 'श्वेत (सफेद)', en: 'White (Shveta)' }, flower: { hi: 'मोगरा / चमेली', en: 'Jasmine' }, hex: '#F8FAFC', ink: '#94A3B8', icon: '🤍', basketClass: 'basket-white' }
     ];
 
     this.activeFlowers = [];
@@ -3793,7 +3901,8 @@ class PrakritiGame {
       this.activeFlowers.push({
         id: 'flw-' + i + '-' + Math.floor(Math.random() * 10000),
         categoryId: cat.id,
-        colorHex: cat.hex,
+        // White on a white card is invisible: borders and labels use a visible ink
+        colorHex: cat.ink || cat.hex,
         icon: cat.icon,
         name: cat.flower,
         colorName: cat.colorName,
@@ -3882,9 +3991,9 @@ class PrakritiGame {
               const countInBasket = this.activeFlowers.filter(f => f.sorted && f.categoryId === b.id).length;
               return `
                 <div class="color-basket-slot ${b.basketClass}" data-category="${b.id}" id="basket-${b.id}">
-                  <div class="basket-rim" style="border-color: ${b.hex};">
+                  <div class="basket-rim" style="border-color: ${b.ink || b.hex};">
                     <span class="basket-flower-icon">${b.icon}</span>
-                    <span class="basket-color-title" style="color: ${b.hex};">${bName}</span>
+                    <span class="basket-color-title" style="color: ${b.ink || b.hex};">${bName}</span>
                     <span class="basket-subtitle">${fName}</span>
                     <span class="basket-count-badge">${countInBasket}</span>
                   </div>
@@ -4069,6 +4178,8 @@ class PrakritiGame {
   }
 
   sortIntoBasket(categoryId, basketSlot) {
+    // Every flower is in its basket and the celebration is playing: nothing to pick
+    if (this.sortedCount >= this.totalToCollect) return;
     if (this.selectedFlowerIndex === null) {
       // Prompt toddler to pick a flower first
       if (window.toddlerAudio) {
@@ -4170,6 +4281,9 @@ class PrakritiGame {
         const flw = this.activeFlowers[nextIdx];
         this.selectFlower(nextIdx);
         this.timers.later(() => {
+          // The child may have tapped another flower in the meantime: sort the one chosen here
+          if (flw.sorted) return;
+          this.selectedFlowerIndex = nextIdx;
           const basketSlot = this.container.querySelector('#basket-' + flw.categoryId);
           this.sortIntoBasket(flw.categoryId, basketSlot);
         }, 300);
@@ -4796,6 +4910,7 @@ class MatkiTowerGame {
       resetBtn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (window.toddlerAudio) window.toddlerAudio.playDamru();
+        this.timers.clear(); // a celebration still pending belongs to the tower just reset
         this.initTowerState();
         this.render();
       });
@@ -5144,7 +5259,7 @@ class PanchaBhutaGame {
     this.bindBhutaEvents();
 
     if (!wasComplete && Object.keys(this.explored).length >= this.elements.length && window.ToddlerRewards) {
-      this.timers.later(() => window.ToddlerRewards.award('pancha_bhuta'), 2200);
+      GamePlayKit.finishRound(this.timers, 'pancha_bhuta', { hi: 'शाबाश! पाँचों तत्व देख लिए!', en: 'Well done! You explored all five elements!' }, 2200);
     }
 
     if (typeof elem.sound === 'function') elem.sound();
@@ -5183,6 +5298,7 @@ class UtsavaGame {
         id: 'janmashtami',
         icon: '🪢',
         name: { hi: 'जन्माष्टमी (कान्हा झूला)', en: 'Janmashtami (Golden Jhula)' },
+        short: { hi: 'जन्माष्टमी', en: 'Janmashtami' },
         sutra: { hi: 'नन्द के आनन्द भयो, जय कन्हैया लाल की!', en: 'Gently swing little Kanha in the divine golden floral swing!' },
         tagline: { hi: 'झूला झुलाएं', en: 'Rock the Swing' },
         heroArt: VedicAssets.goldenJhula || '🪢',
@@ -5193,6 +5309,7 @@ class UtsavaGame {
         id: 'holi',
         icon: '🌸',
         name: { hi: 'फूलों की होली (वृन्दावन)', en: 'Phoolon ki Holi (Flower Petals)' },
+        short: { hi: 'होली', en: 'Holi' },
         sutra: { hi: 'सुगंधित गुलाब और गेंदा पुष्पों की दिव्य होली!', en: 'Celebrate fragrant Vrindavan Holi with pure sacred flower petals!' },
         tagline: { hi: 'पुष्प वर्षा करें', en: 'Shower Petals' },
         heroArt: VedicAssets.kamal || '🌸',
@@ -5203,6 +5320,7 @@ class UtsavaGame {
         id: 'diwali',
         icon: '🪔',
         name: { hi: 'दीपावली (दीपोत्सव)', en: 'Deepavali (Festival of Lights)' },
+        short: { hi: 'दीपावली', en: 'Deepavali' },
         sutra: { hi: 'घर-घर जले मंगल दीप, शुभ प्रकाश और ज्ञान!', en: 'Light sacred earthen diyas to illuminate hearts with divine light!' },
         tagline: { hi: 'दीपक जलाएं', en: 'Light Diyas' },
         heroArt: VedicAssets.diya || '🪔',
@@ -5213,6 +5331,7 @@ class UtsavaGame {
         id: 'sankranti',
         icon: '🪁',
         name: { hi: 'मकर संक्रांति (पतंग उत्सव)', en: 'Makar Sankranti (Flying Kites)' },
+        short: { hi: 'संक्रांति', en: 'Sankranti' },
         sutra: { hi: 'नीले आकाश में उड़ती रंग-बिरंगी पतंग और सूर्य नमन!', en: 'Fly colorful kites in the azure sky and welcome the warming sun!' },
         tagline: { hi: 'पतंग उड़ाएं', en: 'Fly Kites' },
         heroArt: VedicAssets.mayur || '🪁',
@@ -5288,7 +5407,7 @@ class UtsavaGame {
                         id="fest-pill-${fest.id}"
                         style="--fest-color: ${fest.accentColor};">
                   <span class="pill-fest-icon">${fest.icon}</span>
-                  <span class="pill-fest-label">${title.split(' ')[0]}</span>
+                  <span class="pill-fest-label">${fest.short[lang] || fest.short.en || title}</span>
                 </button>
               `;
             }).join('')}
@@ -5439,7 +5558,13 @@ class UtsavaGame {
         });
       }
     } else if (festId === 'diwali') {
+      // All five lamps stay lit for a while to be enjoyed before a tap starts again
+      if (this.diwaliLitCount >= 5 && Date.now() - (this.diwaliAllLitAt || 0) < 6000) {
+        if (window.toddlerAudio) window.toddlerAudio.playAartiChimes();
+        return;
+      }
       this.diwaliLitCount = (this.diwaliLitCount % 5) + 1;
+      if (this.diwaliLitCount === 5) this.diwaliAllLitAt = Date.now();
       this.render();
       this.bindUtsavaEvents();
 
@@ -5523,6 +5648,7 @@ class VadyaGame {
         id: 'veena',
         icon: '🪕',
         name: { hi: 'सरस्वती वीणा (Veena)', en: 'Saraswati Veena' },
+        short: { hi: 'वीणा', en: 'Veena' },
         description: { hi: 'ज्ञान व संगीत की देवी मां सरस्वती का दिव्य वाद्य', en: 'Sacred classical stringed instrument with divine meend resonance' },
         bol: 'सा... रे... ग...',
         heroSvg: VedicAssets.saraswatiVeena || '🪕',
@@ -5542,6 +5668,7 @@ class VadyaGame {
         id: 'mridangam',
         icon: '🥁',
         name: { hi: 'मृदंगम / ढोलक (Mridanga)', en: 'Mridangam Drum' },
+        short: { hi: 'मृदंगम', en: 'Mridangam' },
         description: { hi: 'भारतीय शास्त्रीय संगीत व कीर्तन का मुख्य ताल वाद्य', en: 'Ancient percussion drum with resonant bass Dha and crisp treble Ta' },
         bol: 'धा... धिं... ता... ना...',
         heroSvg: VedicAssets.mridangam || '🥁',
@@ -5564,6 +5691,7 @@ class VadyaGame {
         id: 'bansuri',
         icon: '🪈',
         name: { hi: 'कान्हा की बांसुरी (Bansuri)', en: 'Krishna\'s Bansuri' },
+        short: { hi: 'बांसुरी', en: 'Bansuri' },
         description: { hi: 'वृन्दावन में कान्हा द्वारा बजाई जाने वाली बांस की मधुर वंशी', en: 'Sweet sacred bamboo flute that enchants all Vrindavan cows and peacocks' },
         bol: 'राधा-कृष्ण तराना',
         heroSvg: VedicAssets.balaKrishna || '🪈',
@@ -5583,6 +5711,7 @@ class VadyaGame {
         id: 'manjira',
         icon: '🔔',
         name: { hi: 'मंजीरा / करताल (Manjira)', en: 'Bronze Manjira Cymbals' },
+        short: { hi: 'मंजीरा', en: 'Manjira' },
         description: { hi: 'भजन व संकीर्तन में बजने वाली मधुर कांसे की झांझ', en: 'Handheld bronze cymbals creating sparkling rhythmic high tones' },
         bol: 'छन... छन... छन...',
         heroSvg: VedicAssets.manjira || '🔔',
@@ -5602,9 +5731,10 @@ class VadyaGame {
         id: 'damru',
         icon: '🪘',
         name: { hi: 'शिव डमरू (Damru)', en: 'Mystic Damru Drum' },
+        short: { hi: 'डमरू', en: 'Damru' },
         description: { hi: 'नाद ब्रह्म और 14 माहेश्वर सूत्रों का उद्गम वाद्य', en: 'Sacred two-headed rattle drum of divine cosmic rhythm' },
         bol: 'डिम-डिम... डम-डम...',
-        heroSvg: VedicAssets.decoratedMatka || '🪘',
+        heroSvg: '<span class="vadya-hero-emoji" aria-hidden="true">🪘</span>',
         sound: () => {
           if (window.toddlerAudio) window.toddlerAudio.playDamru();
         },
@@ -5615,9 +5745,10 @@ class VadyaGame {
         id: 'shankha',
         icon: '🐚',
         name: { hi: 'दिव्य शंख (Shankha)', en: 'Sacred Conch Shell' },
+        short: { hi: 'शंख', en: 'Shankha' },
         description: { hi: 'आरती व विजय के समय फूंका जाने वाला मंगलकारी शंख नाद', en: 'Auspicious ocean conch blown during aarti and morning temple puja' },
         bol: 'ॐ शंख नाद',
-        heroSvg: VedicAssets.mangalKalash || '🐚',
+        heroSvg: '<span class="vadya-hero-emoji" aria-hidden="true">🐚</span>',
         sound: () => {
           if (window.toddlerAudio) window.toddlerAudio.playShankha();
         },
@@ -5687,7 +5818,7 @@ class VadyaGame {
                         id="vadya-btn-${inst.id}"
                         style="--inst-color: ${inst.accentColor};">
                   <span class="inst-btn-icon">${inst.icon}</span>
-                  <span class="inst-btn-title">${title.split(' ')[0]}</span>
+                  <span class="inst-btn-title">${inst.short[lang] || inst.short.en || title}</span>
                 </button>
               `;
             }).join('')}
@@ -5968,6 +6099,7 @@ class DinacharyaGame {
   }
 
   newDay() {
+    this.timers.clear();
     this.currentStep = 0;
     this.hints.reset();
     // The picture cards are offered in a mixed-up order: the child works out what comes next
@@ -5977,7 +6109,17 @@ class DinacharyaGame {
   start() {
     this.newDay();
     this.render();
-    this.timers.later(() => this.speakQuestion(), 400);
+  }
+
+  // Spoken by the app straight after the game's guidance (see speakCurrentGameGuidance)
+  openingPrompt() {
+    return this.questionText();
+  }
+
+  questionText() {
+    return this.currentStep === 0
+      ? { hi: 'कान्हा का दिन कैसे शुरू होता है?', en: "How does Kanha's day begin?" }
+      : { hi: 'इसके बाद क्या आता है?', en: 'What comes next?' };
   }
 
   stop() {
@@ -5987,9 +6129,7 @@ class DinacharyaGame {
 
   speakQuestion() {
     if (!window.toddlerAudio) return;
-    window.toddlerAudio.speak(this.currentStep === 0
-      ? { hi: 'कान्हा का दिन कैसे शुरू होता है?', en: "How does Kanha's day begin?" }
-      : { hi: 'इसके बाद क्या आता है?', en: 'What comes next?' });
+    window.toddlerAudio.speak(this.questionText());
   }
 
   render() {
@@ -6062,7 +6202,7 @@ class DinacharyaGame {
           }
           if (allDone) {
             CelebrationPetalShower.shower();
-            this.timers.later(() => GamePlayKit.celebrateRound('dinacharya_veer', { hi: 'वाह! कान्हा का पूरा दिन सुन्दर बीता!', en: "Wonderful! Kanha's whole day went beautifully!" }), 3200);
+            GamePlayKit.finishRound(this.timers, 'dinacharya_veer', { hi: 'वाह! कान्हा का पूरा दिन सुन्दर बीता!', en: "Wonderful! Kanha's whole day went beautifully!" }, 3200);
           }
           this.render();
         } else {
@@ -6088,6 +6228,9 @@ class DinacharyaGame {
     if (resetBtn) {
       resetBtn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        // The button appears where the last card was: a double-tap on that card
+        // must not wipe the finished day before its celebration has played
+        if (Date.now() - (this.completedAt || 0) < 4000) return;
         this.newDay();
         this.render();
         this.timers.later(() => this.speakQuestion(), 400);
@@ -6245,7 +6388,7 @@ class HabitatGame {
           }
           CelebrationPetalShower.shower();
           if (isRoundEnd) {
-            this.timers.later(() => GamePlayKit.celebrateRound('van_mitra', { hi: 'शाबाश! सभी मित्र अपने घर पहुँच गए!', en: 'Well done! Every friend found its home!' }), 2600);
+            GamePlayKit.finishRound(this.timers, 'van_mitra', { hi: 'शाबाश! सभी मित्र अपने घर पहुँच गए!', en: 'Well done! Every friend found its home!' }, 2600);
           }
           this.timers.later(() => {
             if (isRoundEnd) {
@@ -6324,7 +6467,13 @@ class BalaYogaGame {
     this.done = {};
     this.holding = false;
     this.render();
-    this.timers.later(() => this.speakPose(this.poses[0]), 350);
+  }
+
+  // Spoken by the app straight after the game's guidance (see speakCurrentGameGuidance)
+  openingPrompt() {
+    const pose = this.poses[this.poseIdx];
+    if (!pose) return null;
+    return { hi: pose.name.hi + '! ' + pose.cue.hi, en: pose.name.en + '! ' + pose.cue.en };
   }
 
   stop() {
@@ -6334,6 +6483,16 @@ class BalaYogaGame {
 
   doneCount() {
     return Object.keys(this.done).length;
+  }
+
+  // After a pose, go on to the next one not yet held (the child may have
+  // jumped around with the pills), so the round always ends after four holds
+  nextUndonePose() {
+    for (let step = 1; step <= this.poses.length; step++) {
+      const idx = (this.poseIdx + step) % this.poses.length;
+      if (!this.done[this.poses[idx].id]) return idx;
+    }
+    return 0;
   }
 
   speakPose(pose) {
@@ -6409,7 +6568,8 @@ class BalaYogaGame {
     });
 
     this.timers.later(() => {
-      this.holding = false;
+      // `holding` stays true until the next pose is on screen: a second tap in
+      // this pause must not start another hold of the same pose
       this.done[pose.id] = true;
       const allDone = this.doneCount() >= this.poses.length;
       if (window.toddlerAudio) {
@@ -6428,8 +6588,9 @@ class BalaYogaGame {
           this.poses = this.buildRound();
           this.poseIdx = 0;
         } else {
-          this.poseIdx = (this.poseIdx + 1) % this.poses.length;
+          this.poseIdx = this.nextUndonePose();
         }
+        this.holding = false;
         this.render();
         this.timers.later(() => this.speakPose(this.poses[this.poseIdx]), 300);
       }, allDone ? 3600 : 1800);
@@ -6444,7 +6605,12 @@ class BalaYogaGame {
         // Choosing another pose abandons the current hold
         this.timers.clear();
         this.holding = false;
-        this.poseIdx = parseInt(btn.dataset.idx, 10);
+        // A tap during the end-of-round pause cancelled the new round: start it here
+        if (this.doneCount() >= this.poses.length) {
+          this.done = {};
+          this.poses = this.buildRound();
+        }
+        this.poseIdx = Math.min(parseInt(btn.dataset.idx, 10), this.poses.length - 1);
         this.render();
         this.speakPose(this.poses[this.poseIdx]);
       });
@@ -6472,6 +6638,7 @@ class RituChakraGame {
   constructor(container) {
     this.container = container;
     this.timers = new GameTimers();
+    this.rewardTimers = new GameTimers();
     this.activeIdx = 0;
     this.visited = {};
     this.seasons = [
@@ -6490,15 +6657,23 @@ class RituChakraGame {
     this.visited = {};
     this.visited[this.seasons[0].id] = true;
     this.render();
-    this.timers.later(() => this.playSeason(this.seasons[0]), 350);
+    // The season's sound now; its words follow the guidance (openingPrompt)
+    this.timers.later(() => this.playSeason(this.seasons[0], true), 350);
+  }
+
+  // Spoken by the app straight after the game's guidance (see speakCurrentGameGuidance)
+  openingPrompt() {
+    const s = this.seasons[this.activeIdx];
+    return { hi: s.name.hi + '! ' + s.desc.hi, en: s.name.en + '! ' + s.desc.en };
   }
 
   stop() {
     this.timers.clear();
+    this.rewardTimers.clear();
     this.container.innerHTML = '';
   }
 
-  playSeason(s) {
+  playSeason(s, soundOnly) {
     if (!s || !window.toddlerAudio) return;
     const lang = GamePlayKit.lang();
     if (s.sound === 'koel') window.toddlerAudio.playKoelCall();
@@ -6510,6 +6685,7 @@ class RituChakraGame {
     else if (s.sound === 'crickets') window.toddlerAudio.playNightCrickets();
     else if (s.sound === 'cow') window.toddlerAudio.playCowMoo();
     else window.toddlerAudio.playTempleBell(880);
+    if (soundOnly) return;
 
     this.timers.later(() => {
       if (window.toddlerAudio) {
@@ -6529,13 +6705,11 @@ class RituChakraGame {
     this.render();
     this.playSeason(season);
     if (nowComplete && !wasComplete) CelebrationPetalShower.shower();
-    // Choosing another season clears the timers above, so the celebration is
-    // queued again on every choice until it has actually been given
+    // The sticker is saved the moment the sixth season is seen. Its announcement
+    // waits for that season's words, on timers a further season tap doesn't clear.
     if (nowComplete && !this.celebrated) {
-      this.timers.later(() => {
-        this.celebrated = true;
-        GamePlayKit.celebrateRound('ritu_gyani', { hi: 'वाह! आपने छहों ऋतुएँ देख लीं!', en: 'Wonderful! You explored all six seasons!' });
-      }, 6000);
+      this.celebrated = true;
+      GamePlayKit.finishRound(this.rewardTimers, 'ritu_gyani', { hi: 'वाह! आपने छहों ऋतुएँ देख लीं!', en: 'Wonderful! You explored all six seasons!' }, 5000);
     }
   }
 
@@ -6687,6 +6861,16 @@ class KolamSymmetryGame {
         e.preventDefault();
         const r = parseInt(cell.dataset.r, 10);
         const c = parseInt(cell.dataset.c, 10);
+        // The centre Om is the heart of the kolam: it rings instead of being painted over
+        if (r === 2 && c === 2) {
+          cell.classList.remove('kolam-pop');
+          this.timers.later(() => cell.classList.add('kolam-pop'), 0);
+          if (window.toddlerAudio) {
+            window.toddlerAudio.triggerHaptic('light');
+            window.toddlerAudio.playTempleBell(659.25);
+          }
+          return;
+        }
         // 4-way reflectional temple symmetry (duplicates collapse on the centre lines)
         const seen = {};
         const mirrorCoords = [[r, c], [r, 4 - c], [4 - r, c], [4 - r, 4 - c]].filter(pair => {
@@ -6695,7 +6879,9 @@ class KolamSymmetryGame {
           seen[key] = true;
           return true;
         });
+        let changed = false;
         mirrorCoords.forEach((pair, i) => {
+          if (this.grid[pair[0]][pair[1]] !== this.activeStamp) changed = true;
           this.grid[pair[0]][pair[1]] = this.activeStamp;
           this.paintCell(pair[0], pair[1], i * 90);
         });
@@ -6704,8 +6890,9 @@ class KolamSymmetryGame {
           const freqs = [523.25, 587.33, 659.25, 783.99, 880];
           window.toddlerAudio.playJalTarang(freqs[(r + c) % freqs.length]);
         }
-        this.placements++;
-        if (this.placements === 8) {
+        // Only a tap that adds or changes petals counts towards the finished kolam
+        if (changed) this.placements++;
+        if (changed && this.placements === 8) {
           CelebrationPetalShower.shower();
           GamePlayKit.celebrateRound('kolam_kalakar', { hi: 'कितना सुन्दर कोलम बनाया!', en: 'What a beautiful kolam you made!' });
         }
@@ -6824,7 +7011,12 @@ class SanskaraValuesGame {
     this.idx = 0;
     this.prepareQuestion();
     this.render();
-    this.timers.later(() => this.speakScenario(), 350);
+  }
+
+  // Spoken by the app straight after the game's guidance (see speakCurrentGameGuidance)
+  openingPrompt() {
+    const sc = this.current();
+    return sc ? sc.prompt : null;
   }
 
   stop() {
@@ -6897,7 +7089,7 @@ class SanskaraValuesGame {
           }
           CelebrationPetalShower.shower();
           if (isRoundEnd) {
-            this.timers.later(() => GamePlayKit.celebrateRound('daya_sagar', { hi: 'अति सुन्दर! आपका हृदय प्रेम से भरा है!', en: 'Beautiful! Your heart is full of kindness!' }), 3600);
+            GamePlayKit.finishRound(this.timers, 'daya_sagar', { hi: 'अति सुन्दर! आपका हृदय प्रेम से भरा है!', en: 'Beautiful! Your heart is full of kindness!' }, 3600);
           }
           this.timers.later(() => {
             if (isRoundEnd) {
@@ -6956,6 +7148,7 @@ class MandirBuilderGame {
   }
 
   newBuild() {
+    this.timers.clear();
     this.builtCount = 0;
     this.hints.reset();
     // Pieces lie in the tray in a mixed-up order: the child decides which goes on next
@@ -7034,7 +7227,7 @@ class MandirBuilderGame {
           }
           if (isComplete) {
             CelebrationPetalShower.shower();
-            this.timers.later(() => GamePlayKit.celebrateRound('mandir_shilpi', { hi: 'अद्भुत! आपने पूरा मन्दिर बना लिया!', en: 'Amazing! You built the whole temple!' }), 3400);
+            GamePlayKit.finishRound(this.timers, 'mandir_shilpi', { hi: 'अद्भुत! आपने पूरा मन्दिर बना लिया!', en: 'Amazing! You built the whole temple!' }, 3400);
           }
           this.render();
         } else if (idx > this.builtCount) {
@@ -7060,6 +7253,8 @@ class MandirBuilderGame {
     if (resetBtn) {
       resetBtn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        // Let the finished temple and its celebration be enjoyed first
+        if (Date.now() - (this.completedAt || 0) < 4000) return;
         this.newBuild();
         this.render();
       });
@@ -7150,13 +7345,24 @@ class PhalGintiGame {
     this.container.innerHTML = '';
   }
 
-  askQuestion() {
+  questionText() {
     const q = this.current();
-    if (!q || !window.toddlerAudio) return;
-    window.toddlerAudio.speak({
+    if (!q) return null;
+    return {
       hi: 'थाली में कितने ' + q.fruit.name.hi + ' हैं? गिनो!',
       en: 'How many ' + q.fruit.name.en + ' are on the plate? Count them!'
-    });
+    };
+  }
+
+  // Spoken by the app straight after the game's guidance (see speakCurrentGameGuidance)
+  openingPrompt() {
+    return this.questionText();
+  }
+
+  askQuestion() {
+    const text = this.questionText();
+    if (!text || !window.toddlerAudio) return;
+    window.toddlerAudio.speak(text);
   }
 
   render() {
@@ -7232,7 +7438,7 @@ class PhalGintiGame {
       }
       CelebrationPetalShower.shower();
       if (isRoundEnd) {
-        this.timers.later(() => GamePlayKit.celebrateRound('ginti_gyani', { hi: 'शाबाश! आपने सारे फल गिन लिए!', en: 'Well done! You counted all the fruits!' }), 2600);
+        GamePlayKit.finishRound(this.timers, 'ginti_gyani', { hi: 'शाबाश! आपने सारे फल गिन लिए!', en: 'Well done! You counted all the fruits!' }, 2600);
       }
       this.timers.later(() => {
         if (isRoundEnd) {
@@ -7352,6 +7558,15 @@ class ChhayaGame {
     this.container.innerHTML = '';
   }
 
+  // Spoken by the app straight after the game's guidance (see speakCurrentGameGuidance)
+  openingPrompt() {
+    return { hi: 'यह किसकी छाया है?', en: 'Whose shadow is this?' };
+  }
+
+  askQuestion() {
+    if (window.toddlerAudio) window.toddlerAudio.speak(this.openingPrompt());
+  }
+
   render() {
     const lang = GamePlayKit.lang();
     const q = this.current();
@@ -7403,7 +7618,7 @@ class ChhayaGame {
       }
       CelebrationPetalShower.shower();
       if (isRoundEnd) {
-        this.timers.later(() => GamePlayKit.celebrateRound('chhaya_khoji', { hi: 'शाबाश! आपने सारी छायाएँ पहचान लीं!', en: 'Well done! You found every shadow!' }), 2600);
+        GamePlayKit.finishRound(this.timers, 'chhaya_khoji', { hi: 'शाबाश! आपने सारी छायाएँ पहचान लीं!', en: 'Well done! You found every shadow!' }, 2600);
       }
       this.timers.later(() => {
         if (isRoundEnd) {
@@ -7415,6 +7630,8 @@ class ChhayaGame {
         this.solved = false;
         this.hints.reset();
         this.render();
+        // A child who cannot read the header still hears what to look for
+        this.timers.later(() => this.askQuestion(), 250);
       }, isRoundEnd ? 6200 : 2600);
     } else {
       if (btn) {
@@ -7609,7 +7826,7 @@ class SmritiGame {
     const dots = this.container.querySelector('.round-progress');
     if (dots) dots.outerHTML = GamePlayKit.progressDots(this.level + 1, this.levels.length);
     if (isRoundEnd) {
-      this.timers.later(() => GamePlayKit.celebrateRound('smriti_veer', { hi: 'अद्भुत! आपने सारी जोड़ियाँ ढूँढ लीं!', en: 'Amazing! You found every pair!' }), 700);
+      GamePlayKit.finishRound(this.timers, 'smriti_veer', { hi: 'अद्भुत! आपने सारी जोड़ियाँ ढूँढ लीं!', en: 'Amazing! You found every pair!' }, 700);
     } else if (window.toddlerAudio) {
       window.toddlerAudio.speak({ hi: 'शाबाश! सारी जोड़ियाँ मिल गईं! अब और पत्ते!', en: 'Well done! All pairs found! Now more cards!' });
     }

@@ -136,6 +136,18 @@ class ToddlerAudio {
     } catch (e) {}
   }
 
+  // Long, sustained sounds (Om, singing bowl, river, conch fanfare) are not in the
+  // voice pool, so fast toddler taps would stack them into a loud drone. A repeat
+  // that comes sooner than minGapMs after the last one is skipped instead.
+  _startedTooSoon(name, minGapMs) {
+    const now = Date.now();
+    if (!this._lastLongSound) this._lastLongSound = {};
+    const last = this._lastLongSound[name] || 0;
+    if (now - last < minGapMs) return true;
+    this._lastLongSound[name] = now;
+    return false;
+  }
+
   // Commercial Voice Allocation & Priority Stealing (DSP protection against audio buffer saturation)
   registerVoice(gainNode, priority = 5, duration = 1.0) {
     if (!gainNode || !this.ctx) return;
@@ -1758,6 +1770,7 @@ class ToddlerAudio {
   // 17a. Gentle Flowing Yamuna River Stream
   playYamunaStream() {
     if (this.isMuted || !this.ctx) return;
+    if (this._startedTooSoon('yamuna', 500)) return;
     this.ensureContext();
     this.vibrate(25);
 
@@ -1999,6 +2012,7 @@ class ToddlerAudio {
   // 17f. Sacred Meditative Om Chant (AUM at 136.1Hz Vedic Frequency)
   playOmChant() {
     if (this.isMuted || !this.ctx) return;
+    if (this._startedTooSoon('om', 700)) return;
     this.ensureContext();
     const t = this.ctx.currentTime;
     const dur = 2.4;
@@ -2033,6 +2047,7 @@ class ToddlerAudio {
   // 17g. Sacred Tibetan / Vedic Singing Bowl (432Hz Rich Harmonic Resonance)
   playSingingBowl(freq = 432) {
     if (this.isMuted || !this.ctx) return;
+    if (this._startedTooSoon('bowl', 400)) return;
     this.ensureContext();
     this.vibrate(30);
     const t = this.ctx.currentTime;
@@ -2795,6 +2810,7 @@ class ToddlerAudio {
   playDrum() { this.playDamru(); }
   playSparkle() { this.playAartiChimes(); }
   playCelebration() {
+    if (this._startedTooSoon('celebration', 1500)) return;
     this.playShankha();
     setTimeout(() => this.playTempleBell(880), 300);
   }

@@ -476,7 +476,8 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
 
   // Stickers in the open-ended games are earned by doing the activity, not by the first touch
   ['bansuri_vadak', 'rangoli_shilpi', 'pancha_bhuta', 'utsav_ananda', 'naad_brahma'].forEach((id) => {
-    const at = gamesCode.indexOf("award('" + id + "')");
+    let at = gamesCode.indexOf("award('" + id + "')");
+    if (at === -1) at = gamesCode.indexOf("finishRound(this.timers, '" + id + "'");
     const guard = gamesCode.slice(at - 170, at);
     assert(at !== -1 && />= (?:\d|this\.\w+\.length)/.test(guard), `Sticker '${id}' needs more than a single touch`);
   });
@@ -485,6 +486,60 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   assert(gamesCode.includes('this.explored = { prithvi: true };') && gamesCode.includes('explored-star'), 'Pancha Bhuta: tracks and marks which elements have been explored');
   assert(!/\((?:IB |NEP|Montessori|Reggio|Charlotte|Froebel|Waldorf)[^)]*\)[^'\n]*'/.test(gamesCode.split('\n').filter((l) => !/^\s*\/\//.test(l) && !/^\s*<!--/.test(l)).join('\n')), 'Child-facing game titles carry no curriculum jargon');
   assert(!/<span class="snd-label">[A-Za-z]/.test(gamesCode), 'Gau-Seva soundboard labels follow the chosen language');
+
+  // v5.10 game fixes
+  {
+    const hadWindow = typeof global.window !== 'undefined';
+    if (!hadWindow) global.window = {};
+    // Akshara "Find It": four cards with four different pictures, and not the same question twice running
+    const akshara = new G.AksharaGame({});
+    let aksharaOk = true;
+    ['hi', 'en'].forEach((lang) => {
+      global.window.toddlerAudio = { currentLanguage: lang };
+      akshara.mode = 'quiz';
+      akshara.quizTarget = null;
+      for (let n = 0; n < 300; n++) {
+        const prev = akshara.quizTarget;
+        akshara.prepareQuizRound();
+        const icons = akshara.quizOptions.map((o) => o.icon);
+        if (akshara.quizOptions.length !== 4 || new Set(icons).size !== 4 || akshara.quizOptions.indexOf(akshara.quizTarget) === -1) aksharaOk = false;
+        if (prev && prev.char === akshara.quizTarget.char) aksharaOk = false;
+      }
+    });
+    delete global.window.toddlerAudio;
+    assert(aksharaOk, 'Akshara Find It: 4 cards with 4 different pictures, and never the same letter twice in a row');
+
+    // A finished round's sticker is saved at once, before its announcement
+    const log = [];
+    global.window.ToddlerRewards = { unlock: (id) => { log.push('unlock:' + id); return true; }, announce: (id) => log.push('announce:' + id) };
+    const t = new G.GameTimers();
+    G.GamePlayKit.finishRound(t, 'van_mitra', { hi: 'x', en: 'x' }, 50);
+    const savedAtOnce = log.join() === 'unlock:van_mitra';
+    t.clear(); // the child leaves the game during the pause
+    assert(savedAtOnce && log.length === 1, 'A round sticker is saved the moment the round ends; leaving during the pause only skips the fanfare');
+    delete global.window.ToddlerRewards;
+    if (!hadWindow) delete global.window;
+  }
+  const yogaNext = new G.BalaYogaGame({});
+  yogaNext.poses = yogaNext.allPoses.slice(0, 4);
+  yogaNext.poseIdx = 1;
+  yogaNext.done = {}; yogaNext.done[yogaNext.poses[2].id] = true; yogaNext.done[yogaNext.poses[1].id] = true;
+  assert(yogaNext.nextUndonePose() === 3, 'Bala Yoga: after a pose, the next one not yet held comes up');
+  const yogaHold = gamesCode.slice(gamesCode.indexOf('  holdPose() {'), gamesCode.indexOf('  bindEvents() {', gamesCode.indexOf('  holdPose() {')));
+  assert(yogaHold.indexOf('this.holding = false;') > yogaHold.indexOf('this.poseIdx = this.nextUndonePose();'), 'Bala Yoga: a tap during the pause after a pose cannot start a second hold');
+  ['SanskaraValuesGame', 'DinacharyaGame', 'BalaYogaGame', 'RituChakraGame', 'PhalGintiGame', 'ChhayaGame'].forEach((name) => {
+    const game = new G[name]({});
+    if (typeof game.buildRound === 'function' && name !== 'BalaYogaGame') game.round = game.buildRound();
+    if (name === 'SanskaraValuesGame') game.round = G.GamePlayKit.sample(game.scenarios, game.roundLength);
+    const p = game.openingPrompt();
+    assert(p && p.hi && p.en, `${name}: its first question follows the spoken guidance (openingPrompt)`);
+  });
+  assert(appCode.includes("game.openingPrompt()") && appCode.includes('CelebrationPetalShower.cancelAll()'), 'App speaks the opening question after the guidance and clears falling petals on game switch');
+  ['playOmChant', 'playSingingBowl', 'playYamunaStream', 'playCelebration'].forEach((name) => {
+    const at = audioCode.indexOf('  ' + name + '(');
+    assert(audioCode.slice(at, at + 200).includes('this._startedTooSoon('), `${name} skips a repeat that would stack into a drone`);
+  });
+  assert(gamesCode.includes('inst.short[lang]') && gamesCode.includes('fest.short[lang]'), 'Instrument and festival buttons show their real short names, not "Mystic" or "Phoolon"');
 
   // Bala Yoga: four different poses per round from a larger library
   const yoga = new G.BalaYogaGame({});
@@ -616,7 +671,7 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
   const stickerIds = G.ToddlerRewards.stickers.map((s) => s.id);
   assert(stickerIds.length === allGames.length && new Set(stickerIds).size === stickerIds.length, `Sticker album has one unique sticker per game (${stickerIds.length})`);
   const awarded = {};
-  (gamesCode.match(/(?:ToddlerRewards\.award|celebrateRound)\('(\w+)'/g) || []).forEach((m) => { awarded[m.split("'")[1]] = true; });
+  (gamesCode.match(/(?:ToddlerRewards\.award\(|celebrateRound\(|finishRound\(this\.\w+, )'(\w+)'/g) || []).forEach((m) => { awarded[m.split("'")[1]] = true; });
   const unreachable = stickerIds.filter((id) => !awarded[id]);
   const unknown = Object.keys(awarded).filter((id) => stickerIds.indexOf(id) === -1);
   assert(unreachable.length === 0 && unknown.length === 0, `Every sticker can be earned and every award names a real sticker (${unreachable.concat(unknown).join(', ') || 'ok'})`);
@@ -654,7 +709,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.9'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.10'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

@@ -1177,7 +1177,8 @@ html, body {
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.gau-calf-avatar.calf-delighted {
+.gau-calf-avatar.calf-delighted,
+.calf-avatar-card.calf-delighted {
   animation: calf-happy 0.8s ease-in-out;
 }
 
@@ -1303,6 +1304,11 @@ html, body {
 
 .peekaboo-spot.revealed .toddler-svg {
   animation: animal-bounce-joy 0.6s ease-in-out;
+}
+
+/* A tap on a friend already found: a happy wiggle */
+.peekaboo-spot.tickled .toddler-svg {
+  animation: calf-happy 0.8s ease-in-out;
 }
 
 @keyframes animal-bounce-joy {
@@ -1802,6 +1808,9 @@ html, body {
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
+  /* The browser decides touch-action when the finger lands: without this a drag
+     on a phone pans the page and the browser cancels the drag halfway */
+  touch-action: none;
 }
 
 .shape-visual-icon { font-size: 3.8rem; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2)); }
@@ -4768,6 +4777,11 @@ html, body {
   margin-bottom: 6px;
 }
 
+.vadya-hero-emoji {
+  font-size: 5.5rem;
+  line-height: 1;
+}
+
 .vadya-playing-vibrate {
   animation: vadya-acoustic-reverb 0.4s ease-in-out;
 }
@@ -5612,6 +5626,19 @@ html, body {
 .kolam-cell.is-center {
   background: #FEF3C7;
   border-color: #F59E0B;
+}
+/* Narrow phones: 5 × 58px cells plus gaps and padding (~362px) overflowed 360px screens */
+@media (max-width: 400px) {
+  .kolam-grid-board {
+    grid-template-columns: repeat(5, 48px);
+    gap: 6px;
+    padding: 10px;
+  }
+  .kolam-cell {
+    width: 48px;
+    height: 48px;
+    font-size: 1.5rem;
+  }
 }
 .sanskara-choice-btn {
   width: 210px;
