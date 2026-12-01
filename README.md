@@ -13,6 +13,7 @@ A culturally authentic, infant-safe, zero-dependency progressive web application
 - **Hearing Safety Limiter**: Built-in Web Audio `DynamicsCompressorNode` and soft limiter that caps maximum sound pressure levels, preventing loud speaker bursts during intense keyboard mashing.
 - **Palm & Multi-Finger Slap Rejection**: Toddlers slap screens with open palms; browser pinch-zoom, pull-down refresh, and context menus are completely suppressed.
 - **Baby-Mash Keyboard Support**: On laptops and desktops, any key press (letters, space, arrows) generates gentle ripples, floating stars, and triggers game actions.
+- **Fullscreen Keyboard Lock**: In fullscreen (⛶), browser and system shortcuts such as Home, F5, Ctrl+W, Ctrl+T, Alt+Tab and the Windows key are captured, so every key just plays the game. A tap on Esc no longer leaves fullscreen; **press and hold Esc** (or tap ✖) to exit. Catching Ctrl+W, Alt+Tab and the Windows key needs Chrome or Edge on `https://` or `http://localhost`; other browsers still block Home, F-keys and most other shortcuts.
 
 ### ⏱️ Parent Peace-of-Mind
 - **Gentle Screen-Time Timer**: Set 10, 15, 20, or 30-minute play sessions. The chosen limit is remembered and applies to every later session until a parent changes it. When time elapses, the game gently transitions to **Bedtime Shanti Mode** with a soothing Tanpura drone and Vedic lullaby.

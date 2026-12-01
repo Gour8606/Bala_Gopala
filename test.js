@@ -297,6 +297,13 @@ allGames.forEach(g => {
 assert(audioCode.includes('Math.max(3500'), 'audio.js implements dynamic duration speech fallback timer');
 assert(appCode.includes('this.footprintPool'), 'app.js uses memory pool for Kanha ghungroo footprints');
 assert(appCode.includes('class ToddlerInputFilter'), 'app.js defines ToddlerInputFilter for palm-slap rejection');
+{
+  const fsSync = appCode.slice(appCode.indexOf('  bindFullscreenState() {'), appCode.indexOf('  isAnyModalOpen() {'));
+  assert(fsSync.includes('this.syncKeyboardLock(isFull)') && fsSync.includes('kb.lock()') && fsSync.includes('kb.unlock()'), 'Fullscreen locks every key and releases the lock however fullscreen ends (Esc hold, system gesture, button)');
+  const mash = appCode.slice(appCode.indexOf('  bindBabyMashKeyboard() {'), appCode.indexOf('  bindKanhaGhungrooFootsteps() {'));
+  assert(mash.includes('document.webkitFullscreenElement'), 'Fullscreen key blocking also recognises Safari fullscreen');
+  assert(mash.includes('const shortcutsAllowed = !this.isChildLocked && !isFullscreen;') && !/\(e\.ctrlKey \|\| e\.altKey\)[^\n]*\) return;/.test(mash), 'With play lock or fullscreen on, a Ctrl/Alt chord plays the game instead of doing nothing');
+}
 assert(!/\?\./.test(appCode), 'app.js is free of optional chaining (?.)');
 assert(!/\?\?/.test(appCode), 'app.js is free of nullish coalescing (??)');
 
@@ -647,7 +654,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.8'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.9'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

@@ -956,25 +956,22 @@ class ToddlerApp {
 
   // BABY MASH ANY-KEY LISTENER
   bindBabyMashKeyboard() {
-    window.addEventListener('contextmenu', (e) => {
-      if (document.fullscreenElement) e.preventDefault();
-    });
-
     window.addEventListener('keydown', (e) => {
-      const isFullscreen = !!document.fullscreenElement;
+      const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
 
       // Prevent browser default behaviors that confuse toddlers
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Backspace', 'Enter'].includes(e.code)) {
         e.preventDefault();
       }
 
-      // When maximised/fullscreen, block navigation & modifier shortcuts (Home, End, F-keys, Ctrl/Alt/Meta combos)
+      // In fullscreen, block navigation keys, F-keys and Ctrl/Alt/Meta shortcuts.
+      // Shortcuts the browser keeps for itself (Ctrl+W, Alt+Tab, the Windows key)
+      // only reach the page because of the keyboard lock in syncKeyboardLock().
       if (isFullscreen) {
-        if (['Home', 'End', 'PageUp', 'PageDown', 'ContextMenu', 'BrowserHome', 'BrowserBack', 'BrowserForward'].includes(e.code) ||
+        if (['Home', 'End', 'PageUp', 'PageDown', 'ContextMenu', 'BrowserHome', 'BrowserBack', 'BrowserForward', 'BrowserRefresh', 'BrowserSearch'].includes(e.code) ||
             /^F([1-9]|1[0-2])$/.test(e.code) ||
             e.ctrlKey || e.altKey || e.metaKey) {
           e.preventDefault();
-          e.stopPropagation();
         }
       }
 
@@ -994,10 +991,11 @@ class ToddlerApp {
       // While a grown-up dialog is open, keys must not play the game behind it
       if (this.isAnyModalOpen()) return;
 
-      // Game-switching shortcuts are a grown-up feature: off while the play lock or fullscreen is on
-      if ((e.ctrlKey || e.altKey) && (this.isChildLocked || isFullscreen)) return;
-
-      if (!isFullscreen && (e.ctrlKey || e.altKey)) {
+      // Game-switching shortcuts are a grown-up feature: off while the play lock or
+      // fullscreen is on. Then a chord a toddler slaps (Ctrl, Alt, Win + letters)
+      // is just another key and plays the game like any other.
+      const shortcutsAllowed = !this.isChildLocked && !isFullscreen;
+      if (shortcutsAllowed && (e.ctrlKey || e.altKey)) {
         if (e.key === '1') { this.switchGame('bubbles'); return; }
         if (e.key === '2') { this.switchGame('peekaboo'); return; }
         if (e.key === '3') { this.switchGame('xylophone'); return; }
@@ -2002,17 +2000,10 @@ class ToddlerApp {
         const request = root.requestFullscreen || root.webkitRequestFullscreen;
         if (!request) return;
         const result = request.call(root);
-        if (result && typeof result.then === 'function') {
-          result.then(() => {
-            if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
-              navigator.keyboard.lock(['Home', 'End', 'PageUp', 'PageDown', 'BrowserHome', 'BrowserBack']).catch(() => {});
-            }
-          }).catch((err) => console.warn('Fullscreen request error:', err));
+        if (result && typeof result.catch === 'function') {
+          result.catch((err) => console.warn('Fullscreen request error:', err));
         }
       } else {
-        if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
-          try { navigator.keyboard.unlock(); } catch (e) {}
-        }
         const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
         if (exit) exit.call(doc);
       }
@@ -2034,9 +2025,25 @@ class ToddlerApp {
       const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement);
       this.fullscreenBtn.textContent = isFull ? '✖' : '⛶';
       this.fullscreenBtn.title = isFull ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+      this.syncKeyboardLock(isFull);
     };
     document.addEventListener('fullscreenchange', sync);
     document.addEventListener('webkitfullscreenchange', sync);
+  }
+
+  // Keyboard Lock (Chrome/Edge, secure pages only): while fullscreen, every key,
+  // including Ctrl+W, Ctrl+T, Alt+Tab and the Windows key, goes to the game
+  // instead of the browser or the OS. A tap on Esc no longer drops out of
+  // fullscreen; the browser asks for a press-and-hold, which a toddler will not
+  // manage. Released whenever fullscreen ends, however it ends.
+  syncKeyboardLock(isFull) {
+    const kb = navigator.keyboard;
+    if (!kb || typeof kb.lock !== 'function') return;
+    if (isFull) {
+      kb.lock().catch(() => {});
+    } else if (typeof kb.unlock === 'function') {
+      try { kb.unlock(); } catch (e) { /* nothing was locked */ }
+    }
   }
 
   // Grown-up dialogs close with Escape or a tap on the dimmed backdrop
