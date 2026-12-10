@@ -3821,10 +3821,23 @@ class AksharaGame {
 
   // Any-Key Keyboard Smash Handler
   handleAnyKey(key) {
-    // In the quiz there is no letter card to show: a key press repeats the question
     if (this.mode === 'quiz') {
-      // Mashing would restart the question every quarter-second, so the child
-      // only ever heard its first word: let it finish before repeating it
+      // If the child presses a letter key matching one of the 4 quiz cards, select it directly
+      if (!this.quizSolved && key && typeof key === 'string' && key.length === 1 && this.quizOptions) {
+        const upper = key.toUpperCase();
+        for (let q = 0; q < this.quizOptions.length; q++) {
+          const opt = this.quizOptions[q];
+          if ((opt.char && opt.char.toUpperCase() === upper) ||
+              (opt.key && opt.key.toUpperCase() === upper)) {
+            const matchCard = this.container.querySelector(`.akshara-quiz-card[data-qidx="${q}"]`);
+            if (matchCard) {
+              matchCard.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+              return;
+            }
+          }
+        }
+      }
+      // Otherwise repeat the question (throttled so mashing doesn't cut off the prompt)
       const now = Date.now();
       if (!this.quizSolved && now - (this._lastQuizPromptAt || 0) > 2500) {
         this._lastQuizPromptAt = now;
