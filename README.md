@@ -80,7 +80,7 @@ The first seven are described in detail; the full library follows.
 
 | # | Game | What the child does |
 |---|------|---------------------|
-| 8 | 🔤 **Divya Akshara** | Devanagari, English and 1–10 with phonics, plus a "Find It" quiz |
+| 8 | 🔤 **Divya Akshara** | Devanagari, English and 1–10 with phonics, plus a "Find It" quiz (on a keyboard, typing a card's letter picks it) |
 | 9 | 🌿 **Prakriti Seva** | Waters Tulsi and sorts flowers into four colour baskets |
 | 10 | 🧘 **Dhyana & Pranayama** | Breathes with a blooming lotus; names five feelings |
 | 11 | 🏺 **Matki Tower** | Stacks pots largest to smallest (Montessori seriation) |

@@ -509,6 +509,35 @@ console.log('\n🎲 7f. Verifying Round Generation & Rewards...');
     delete global.window.toddlerAudio;
     assert(aksharaOk, 'Akshara Find It: 4 cards with 4 different pictures, and never the same letter twice in a row');
 
+    // v5.12: on a keyboard, the letter on a Find It card answers with that card
+    {
+      const kb = new G.AksharaGame({});
+      kb.quizOptions = [{ char: 'A' }, { char: 'D' }, { char: 'K' }, { char: 'M' }];
+      assert(kb.quizIndexForKey('d') === 1 && kb.quizIndexForKey('M') === 3, 'Akshara Find It: a letter key (either case) names its card');
+      assert(kb.quizIndexForKey('z') === -1 && kb.quizIndexForKey(' ') === -1 && kb.quizIndexForKey('Enter') === -1 && kb.quizIndexForKey(undefined) === -1, 'Akshara Find It: other keys name no card');
+      kb.quizOptions = [{ char: 'अ' }, { char: 'क' }];
+      assert(kb.quizIndexForKey('क') === 1 && kb.quizIndexForKey('k') === -1, 'Akshara Find It: Hindi cards match only Devanagari keys');
+
+      // Wrong letters mashed in a row: the correction is spoken once, not cut off each time
+      const spoken = [];
+      global.window.toddlerAudio = { currentLanguage: 'en', triggerHaptic: () => {}, speak: (t) => spoken.push(t) };
+      kb.container = { querySelector: () => null };
+      kb.quizOptions = [{ char: 'A', word: 'Aarti' }, { char: 'D', word: 'Diya' }];
+      kb.quizTarget = kb.quizOptions[0];
+      kb.quizSolved = false;
+      kb.quizMisses = 0;
+      const fakeCard = (idx) => ({ dataset: { qidx: String(idx) }, classList: { add: () => {}, remove: () => {} } });
+      kb.pickQuizCard(fakeCard(1), true);
+      kb.pickQuizCard(fakeCard(1), true);
+      kb.pickQuizCard(fakeCard(1), true);
+      const keyCoaching = spoken.length;
+      kb.pickQuizCard(fakeCard(1), false);
+      assert(keyCoaching === 1 && spoken.length === 2 && kb.quizMisses === 4, 'Akshara Find It: mashed wrong keys speak the correction once; a tap always gets an answer');
+      kb.timers.clear();
+      delete global.window.toddlerAudio;
+    }
+    assert(!/akshara-quiz-card[^\n]*dispatchEvent/.test(gamesCode), 'Akshara Find It: keys answer through pickQuizCard, not a synthetic pointer event');
+
     // A finished round's sticker is saved at once, before its announcement
     const log = [];
     global.window.ToddlerRewards = { unlock: (id) => { log.push('unlock:' + id); return true; }, announce: (id) => log.push('announce:' + id) };
@@ -711,7 +740,7 @@ const liveServer = createServer();
 liveServer.listen(0, '127.0.0.1', async () => {
   const port = liveServer.address().port;
   try {
-    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.11'];
+    const publicPaths = ['/', '/manifest.json', '/favicon.svg', '/sw.js', '/styles.css', '/audio.js', '/vedic-assets.js', '/games.js', '/app.js', '/fonts/fredoka-latin.woff2', '/icons/icon-192.png', '/app.js?v=5.12'];
     for (const p of publicPaths) {
       const r = await request(port, { path: p });
       assert(r.status === 200 && r.body.length > 50, `GET ${p} returns 200 with content`);

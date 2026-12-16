@@ -3300,6 +3300,75 @@ class AksharaGame {
     this.quizMisses = 0;
   }
 
+  // The Find It card a typed key names (A-Z for the English cards; Hindi cards
+  // match only on a Devanagari keyboard), or -1 when the key names no card
+  quizIndexForKey(key) {
+    if (!this.quizOptions || typeof key !== 'string' || key.length !== 1) return -1;
+    var upper = key.toUpperCase();
+    for (var q = 0; q < this.quizOptions.length; q++) {
+      var ch = this.quizOptions[q].char;
+      if (ch && ch.toUpperCase() === upper) return q;
+    }
+    return -1;
+  }
+
+  // One Find It answer, from a tap or from the matching letter key
+  pickQuizCard(qCard, fromKey) {
+    if (this.quizSolved || !qCard) return;
+    const qIdx = parseInt(qCard.dataset.qidx, 10);
+    const picked = this.quizOptions ? this.quizOptions[qIdx] : null;
+    if (!picked || !this.quizTarget) return;
+
+    const lang = (window.toddlerAudio && window.toddlerAudio.currentLanguage) ? window.toddlerAudio.currentLanguage : 'hi';
+    if (picked.char === this.quizTarget.char) {
+      this.quizSolved = true;
+      qCard.classList.add('quiz-correct');
+      if (window.toddlerAudio) {
+        window.toddlerAudio.triggerHaptic('celebration');
+        const praise = lang === 'hi'
+          ? ('शाबाश! बिल्कुल सही! ' + picked.char + ' से ' + picked.word)
+          : ('Wonderful! ' + picked.char + ' for ' + picked.word);
+        window.toddlerAudio.speak(praise, () => {
+          if (picked.sound) this.playLetterChantOrSound(picked.sound);
+        });
+      }
+      if (window.ToddlerRewards) {
+        window.ToddlerRewards.award('akshara_vidya');
+      }
+      CelebrationPetalShower.shower();
+      this.timers.later(() => {
+        if (this.mode === 'quiz') {
+          this.prepareQuizRound();
+          this.render();
+          this.timers.later(() => this.speakQuizPrompt(), 250);
+        }
+      }, 2600);
+    } else {
+      qCard.classList.add('quiz-nudge');
+      this.timers.later(() => qCard.classList.remove('quiz-nudge'), 600);
+      // From the second miss the right card glows, as in the other quiz games
+      this.quizMisses = (this.quizMisses || 0) + 1;
+      if (this.quizMisses >= 2) {
+        const rightIdx = this.quizOptions.indexOf(this.quizTarget);
+        const right = this.container.querySelector(`.akshara-quiz-card[data-qidx="${rightIdx}"]`);
+        if (right) right.classList.add('hint-glow');
+      }
+      if (window.toddlerAudio) {
+        window.toddlerAudio.triggerHaptic('light');
+        const coach = lang === 'hi'
+          ? ('यह तो ' + picked.word + ' है! चलो ' + this.quizTarget.word + ' ढूंढें!')
+          : ('That is ' + picked.word + '! Let us find ' + this.quizTarget.word + '!');
+        // A key-mashing child names wrong cards several times a second:
+        // say the correction once and let it finish before the next one
+        const now = Date.now();
+        if (!fromKey || now - (this._lastKeyCoachAt || 0) > 2500) {
+          if (fromKey) this._lastKeyCoachAt = now;
+          window.toddlerAudio.speak(coach);
+        }
+      }
+    }
+  }
+
   speakQuizPrompt() {
     if (!this.quizTarget || !window.toddlerAudio) return;
     var lang = window.toddlerAudio.currentLanguage || 'hi';
@@ -3462,53 +3531,7 @@ class AksharaGame {
     quizCards.forEach(qCard => {
       qCard.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        if (this.quizSolved) return;
-        const qIdx = parseInt(qCard.dataset.qidx, 10);
-        const picked = this.quizOptions ? this.quizOptions[qIdx] : null;
-        if (!picked || !this.quizTarget) return;
-
-        const lang = (window.toddlerAudio && window.toddlerAudio.currentLanguage) ? window.toddlerAudio.currentLanguage : 'hi';
-        if (picked.char === this.quizTarget.char) {
-          this.quizSolved = true;
-          qCard.classList.add('quiz-correct');
-          if (window.toddlerAudio) {
-            window.toddlerAudio.triggerHaptic('celebration');
-            const praise = lang === 'hi'
-              ? ('शाबाश! बिल्कुल सही! ' + picked.char + ' से ' + picked.word)
-              : ('Wonderful! ' + picked.char + ' for ' + picked.word);
-            window.toddlerAudio.speak(praise, () => {
-              if (picked.sound) this.playLetterChantOrSound(picked.sound);
-            });
-          }
-          if (window.ToddlerRewards) {
-            window.ToddlerRewards.award('akshara_vidya');
-          }
-          CelebrationPetalShower.shower();
-          this.timers.later(() => {
-            if (this.mode === 'quiz') {
-              this.prepareQuizRound();
-              this.render();
-              this.timers.later(() => this.speakQuizPrompt(), 250);
-            }
-          }, 2600);
-        } else {
-          qCard.classList.add('quiz-nudge');
-          this.timers.later(() => qCard.classList.remove('quiz-nudge'), 600);
-          // From the second miss the right card glows, as in the other quiz games
-          this.quizMisses = (this.quizMisses || 0) + 1;
-          if (this.quizMisses >= 2) {
-            const rightIdx = this.quizOptions.indexOf(this.quizTarget);
-            const right = this.container.querySelector(`.akshara-quiz-card[data-qidx="${rightIdx}"]`);
-            if (right) right.classList.add('hint-glow');
-          }
-          if (window.toddlerAudio) {
-            window.toddlerAudio.triggerHaptic('light');
-            const coach = lang === 'hi'
-              ? ('यह तो ' + picked.word + ' है! चलो ' + this.quizTarget.word + ' ढूंढें!')
-              : ('That is ' + picked.word + '! Let us find ' + this.quizTarget.word + '!');
-            window.toddlerAudio.speak(coach);
-          }
-        }
+        this.pickQuizCard(qCard, false);
       });
     });
 
@@ -3822,19 +3845,13 @@ class AksharaGame {
   // Any-Key Keyboard Smash Handler
   handleAnyKey(key) {
     if (this.mode === 'quiz') {
-      // If the child presses a letter key matching one of the 4 quiz cards, select it directly
-      if (!this.quizSolved && key && typeof key === 'string' && key.length === 1 && this.quizOptions) {
-        const upper = key.toUpperCase();
-        for (let q = 0; q < this.quizOptions.length; q++) {
-          const opt = this.quizOptions[q];
-          if ((opt.char && opt.char.toUpperCase() === upper) ||
-              (opt.key && opt.key.toUpperCase() === upper)) {
-            const matchCard = this.container.querySelector(`.akshara-quiz-card[data-qidx="${q}"]`);
-            if (matchCard) {
-              matchCard.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-              return;
-            }
-          }
+      // A letter key that names one of the cards answers with that card
+      if (!this.quizSolved) {
+        const qIdx = this.quizIndexForKey(key);
+        const matchCard = qIdx === -1 ? null : this.container.querySelector(`.akshara-quiz-card[data-qidx="${qIdx}"]`);
+        if (matchCard) {
+          this.pickQuizCard(matchCard, true);
+          return;
         }
       }
       // Otherwise repeat the question (throttled so mashing doesn't cut off the prompt)
